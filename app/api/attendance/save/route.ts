@@ -1,3 +1,4 @@
+import { checkRoster, checkSessionKey, makeupStudentsInRequest } from "@/lib/server/attendance-guard";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage, hasRole } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -463,6 +464,28 @@ export async function POST(req: NextRequest) {
 
   const permissionFinishedAt = performance.now();
   const normalizedRows = normalizeRows(rows).map((r: any) => ({ ...r, session_key: sessionKey }));
+
+  // Do not trust the browser: the key must match the date/time the window check used,
+  // and every row must be a student who can actually be in this session.
+  const keyError = checkSessionKey(body, sessionKey, classId);
+  if (keyError) return NextResponse.json({ error: keyError, code: "session_mismatch" }, { status: 400 });
+  try {
+    const studentIds = [...new Set(normalizedRows.map((r: any) => r.student_id))];
+    const [enrolledQ, plannedQ, existingQ] = await Promise.all([
+      supabase.from("official_students").select("id").eq("class_id", classId).in("id", studentIds.length ? studentIds : ["-"]),
+      supabase.from("official_makeup_plans").select("student_id").eq("target_session_key", sessionKey),
+      supabase.from("official_attendance_rows").select("student_id").eq("session_key", sessionKey),
+    ]);
+    for (const q of [enrolledQ, plannedQ, existingQ]) if (q.error) throw q.error;
+    const rosterError = checkRoster(normalizedRows, {
+      enrolled: new Set((enrolledQ.data || []).map((r: any) => String(r.id))),
+      planned: new Set((plannedQ.data || []).map((r: any) => String(r.student_id))),
+      existing: new Set((existingQ.data || []).map((r: any) => String(r.student_id))),
+    }, makeupStudentsInRequest(body));
+    if (rosterError) return NextResponse.json({ error: rosterError, code: "roster_mismatch" }, { status: 400 });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "Không kiểm tra được danh sách học sinh" }, { status: 500 });
+  }
   const officialRows = normalizedRows.filter((r: any) => r.row_type === "official");
   const canManageAttendance = canManage(user);
   const normalizedPendingMakeupPlans = pendingMakeupPlans
