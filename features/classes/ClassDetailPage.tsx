@@ -53,7 +53,8 @@ export function ClassDetailPage({ id, today }: { id: string; today: string }) {
       </div>
     );
   }
-  const students = cls.students || [];
+  // Stable order: the database returns recently edited rows last.
+  const students = [...(cls.students || [])].sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
   return (
     <div className={s.page}>
