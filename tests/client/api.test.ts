@@ -22,7 +22,7 @@ describe("api client", () => {
     mockFetch(401, { error: "Unauthorized" });
     const assign = vi.fn();
     vi.stubGlobal("location", { pathname: "/hoc-bu", assign });
-    const err = await apiGet("/api/x").catch((e) => e);
+    const err: any = await apiGet("/api/x").catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(401);
     expect(assign).toHaveBeenCalledWith("/login?next=%2Fhoc-bu");

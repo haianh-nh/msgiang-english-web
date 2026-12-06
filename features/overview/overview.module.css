@@ -1,0 +1,28 @@
+.page { display: grid; gap: var(--space-5); }
+
+.hello h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.5px; }
+.hello p { margin: 4px 0 0; color: var(--muted); font-weight: 600; }
+
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.wide { grid-column: 1 / -1; }
+
+.sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.session {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: 10px 12px; border-radius: 12px; background: var(--bg);
+}
+.time { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 96px; }
+.className { font-weight: 700; flex: 1; min-width: 120px; }
+
+.badge { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.badgeDone { composes: badge; color: var(--green); background: var(--green-soft); }
+.badgeTodo { composes: badge; color: var(--amber); background: var(--amber-soft); }
+.badgeInfo { composes: badge; color: var(--blue); background: var(--blue-soft); }
+
+.big { margin: 0; color: var(--muted); }
+.big strong { font-size: 28px; color: var(--red-dark); font-variant-numeric: tabular-nums; }
+.muted { margin: 0; color: var(--muted); font-size: 14px; }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+}

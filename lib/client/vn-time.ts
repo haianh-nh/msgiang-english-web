@@ -26,6 +26,13 @@ export function weekdayOf(ymd: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
 }
 
+/** YYYY-MM-DD shifted by n days. */
+export function addDaysYmd(ymd: string, n: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
 /** "Chủ nhật, 06/12/2026" */
 export function vnDateLabel(ymd: string): string {
   const [y, m, d] = ymd.split("-");

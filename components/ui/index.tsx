@@ -17,24 +17,16 @@ export function Button({ variant = "primary", block, size = "md", className, ...
 type CardProps = { title: string; icon?: string; href?: string; more?: string; children: ReactNode; className?: string };
 
 export function Card({ title, icon, href, more, children, className }: CardProps) {
-  const head = (
-    <div className={s.cardHead}>
+  const inner = (
+    <>
       {icon && <span className={s.cardIcon} aria-hidden>{icon}</span>}
       <h2 className={s.cardTitle}>{title}</h2>
       {href && <span className={s.cardMore}>{more ?? "Xem"} →</span>}
-    </div>
+    </>
   );
-  if (href) {
-    return (
-      <Link href={href} className={cx(s.card, className)}>
-        {head}
-        {children}
-      </Link>
-    );
-  }
   return (
-    <section className={cx(s.card, className)}>
-      {head}
+    <section className={cx(s.card, href && s.cardLinked, className)}>
+      {href ? <Link href={href} className={s.cardHead}>{inner}</Link> : <div className={s.cardHead}>{inner}</div>}
       {children}
     </section>
   );
@@ -53,12 +45,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
           variant="ghost"
           size="sm"
           type="button"
-          onClick={(e) => {
-            // Cards can be links; retrying must not navigate.
-            e.preventDefault();
-            e.stopPropagation();
-            onRetry();
-          }}
+          onClick={onRetry}
         >
           Thử lại
         </Button>

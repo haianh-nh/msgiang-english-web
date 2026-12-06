@@ -30,8 +30,9 @@
   gap: var(--space-3);
   min-width: 0;
 }
-a.card { transition: border-color 0.15s, transform 0.15s; }
-a.card:hover { border-color: var(--line); transform: translateY(-2px); }
+.cardLinked { transition: border-color 0.15s; }
+.cardLinked:hover { border-color: var(--line); }
+a.cardHead:hover .cardTitle { color: var(--red-dark); }
 .cardHead { display: flex; align-items: center; gap: var(--space-3); }
 .cardIcon {
   width: 40px; height: 40px; flex: none;
