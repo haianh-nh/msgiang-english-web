@@ -17,4 +17,3 @@ Data: the feature was barely used (2 drafts, July 2026), so the screen was rebui
 ## Notes
 - "Lưu và đánh dấu đã gửi" records the status; sending is done by downloading the image and sending it via Zalo.
 - Closing with unsaved changes asks first.
-EOF
