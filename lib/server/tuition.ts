@@ -158,7 +158,15 @@ export type TuitionMonth = {
   timings: { queries: number; arrears: number };
 };
 
-export async function computeTuitionMonth(monthKey: string): Promise<TuitionMonth> {
+type MonthBase = Omit<TuitionMonth, "timings"> & { paidCount: number; queryDuration: number };
+/** Per-request memo so a page that needs several months computes each month once. */
+export type MonthCache = Map<string, Promise<MonthBase>>;
+
+const vnDate = (iso: any) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : "");
+const monthEnd = (monthKey: string) => addDays(nextMonthStart(monthKey), -1);
+
+/** One month's own charges per student, without any old debt. */
+async function computeBase(monthKey: string): Promise<MonthBase> {
   const supabase = supabaseAdmin();
   const settings = await getSettings();
   const unitPrice = Number(settings.tuition_per_session || 70000);
@@ -167,7 +175,7 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
   const [classResult, statusResult, creditResult, adjustmentResult] = await Promise.all([
     supabase
       .from("official_classes")
-      .select("id,name,status,start_date,end_date, official_students(id,status,tuition_regular_start_month), official_class_schedules(id,day_of_week,start_time,end_time,sort_order)")
+      .select("id,name,status,start_date,end_date, official_students(id,status,tuition_regular_start_month,enrollment_start_date,created_at), official_class_schedules(id,day_of_week,start_time,end_time,sort_order)")
       .order("name", { ascending: true }),
     supabase
       .from("official_tuition_status")
@@ -201,41 +209,16 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
   const credits = creditResult.data || [];
   const adjustments = adjustmentResult.error ? [] : adjustmentResult.data || [];
 
-  // Phase 7G: load historical unpaid rows only for students that are actually
-  // present in the selected month's classes. The previous query scanned every
-  // historical unpaid tuition row in the center.
-  const scopedStudentIds = Array.from(new Set(
-    monthClasses.flatMap((klass: any) =>
-      (klass.official_students || [])
-        .filter((student: any) => String(student.status || "active") !== "inactive")
-        .map((student: any) => String(student.id)),
-    ),
-  ));
-  const priorStatuses: any[] = [];
-  const priorQueryStarted = performance.now();
-  for (let i = 0; i < scopedStudentIds.length; i += 250) {
-    const studentIds = scopedStudentIds.slice(i, i + 250);
-    const priorResult = await supabase
-      .from("official_tuition_status")
-      .select("student_id,month_key,message_sent,material_fee,material_note,snapshot")
-      .lt("month_key", monthKey)
-      .neq("paid", true)
-      .in("student_id", studentIds)
-      .or("message_sent.eq.true,material_fee.gt.0,snapshot.not.is.null");
-    if (priorResult.error) throw priorResult.error;
-    priorStatuses.push(...(priorResult.data || []));
-  }
-  const priorQueryDuration = performance.now() - priorQueryStarted;
-
   const payments: Record<string, any> = {};
   const tuitionMessages: Record<string, any> = {};
   const currentStatusByStudent = new Map<string, any>();
-  for (const s of statuses) {
-    const sid = String(s.student_id);
+  let paidCount = 0;
+  for (const st of statuses) {
+    const sid = String(st.student_id);
     const key = `${monthKey}_${sid}`;
-    currentStatusByStudent.set(sid, s);
-    if (s.paid) payments[key] = { paid: true, at: s.paid_at, by: s.paid_by };
-    if (s.message_sent) tuitionMessages[key] = { sent: true, at: s.message_sent_at, by: s.message_sent_by };
+    currentStatusByStudent.set(sid, st);
+    if (st.paid) { payments[key] = { paid: true, at: st.paid_at, by: st.paid_by }; paidCount++; }
+    if (st.message_sent) tuitionMessages[key] = { sent: true, at: st.message_sent_at, by: st.message_sent_by };
   }
 
   const creditByStudent: Record<string, { total: number; items: any[] }> = {};
@@ -245,14 +228,8 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
     creditByStudent[sid] ||= { total: 0, items: [] };
     creditByStudent[sid].total += amount;
     creditByStudent[sid].items.push({
-      id: c.id,
-      amount,
-      classId: c.class_id,
-      sourceSessionKey: c.source_session_key,
-      sourceMonth: c.source_month,
-      targetMonth: c.target_month,
-      reason: c.reason || "",
-      createdAt: c.created_at,
+      id: c.id, amount, classId: c.class_id, sourceSessionKey: c.source_session_key, sourceMonth: c.source_month,
+      targetMonth: c.target_month, reason: c.reason || "", createdAt: c.created_at,
     });
   }
 
@@ -263,54 +240,24 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
     adjustmentByStudent[sid] ||= { total: 0, items: [] };
     adjustmentByStudent[sid].total += amount;
     adjustmentByStudent[sid].items.push({
-      id: item.id,
-      type: item.adjustment_type,
-      sourceMonth: item.source_month,
-      targetMonth: item.target_month,
-      enrollmentStartDate: item.enrollment_start_date,
-      firstSessionKey: item.first_session_key,
-      sessionDates: item.session_dates || [],
-      sessionCount: Number(item.session_count || 0),
-      unitPrice: Number(item.unit_price || 0),
-      amount,
-      note: item.note || "",
-      status: item.status,
-      createdAt: item.created_at,
-      updatedAt: item.updated_at,
+      id: item.id, type: item.adjustment_type, sourceMonth: item.source_month, targetMonth: item.target_month,
+      enrollmentStartDate: item.enrollment_start_date, firstSessionKey: item.first_session_key, sessionDates: item.session_dates || [],
+      sessionCount: Number(item.session_count || 0), unitPrice: Number(item.unit_price || 0), amount, note: item.note || "",
+      status: item.status, createdAt: item.created_at, updatedAt: item.updated_at,
     });
   }
 
-  const previousDebtByStudent: Record<string, { total: number; months: any[] }> = {};
-  for (const row of priorStatuses) {
-    // A month is owed only once its invoice was sent (or a material fee was set). A stored
-    // snapshot alone is not enough: "Đã nộp" then "Bỏ nộp" leaves one behind, and that
-    // used to turn an invoice nobody sent into old debt.
-    const hasCharge = !!row.message_sent || materialAmount(row) > 0;
-    if (!hasCharge) continue;
-    const amount = snapshotAmount(row);
-    if (amount <= 0) continue;
-    const sid = String(row.student_id);
-    previousDebtByStudent[sid] ||= { total: 0, months: [] };
-    previousDebtByStudent[sid].total += amount;
-    previousDebtByStudent[sid].months.push({
-      monthKey: row.month_key,
-      amount,
-      tuitionAmount: Number(row.snapshot?.tuitionAmount || row.snapshot?.baseTuition || 0),
-      adjustmentAmount: Number(row.snapshot?.adjustmentAmount || 0),
-      materialFee: materialAmount(row),
-      creditAmount: Number(row.snapshot?.creditAmount || 0),
-      plannedSessions: Number(row.snapshot?.plannedSessions || 0),
-      materialNote: row.material_note || "",
-    });
-  }
-
+  const lastDay = monthEnd(monthKey);
   const rollups: Record<string, any> = {};
   for (const klass of monthClasses) {
     const classPlannedSessions = countPlannedSessionsForClass(klass, monthKey);
-    const students = (klass.official_students || []).filter((s: any) => String(s.status || "active") !== "inactive");
+    const students = (klass.official_students || []).filter((x: any) => String(x.status || "active") !== "inactive");
 
     for (const st of students) {
       const sid = String(st.id);
+      // A student who joined after this month is not part of it (matters when an older month is recomputed).
+      const joined = validDateText(st.enrollment_start_date) || vnDate(st.created_at);
+      if (joined && joined > lastDay) continue;
       const status = currentStatusByStudent.get(sid);
       const regularStartMonth = String(st.tuition_regular_start_month || "");
       const billingEligible = !regularStartMonth || monthKey >= regularStartMonth;
@@ -327,8 +274,6 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
       r.adjustmentItems = adjustmentByStudent[sid]?.items || [];
       r.creditAmount = creditByStudent[sid]?.total || 0;
       r.creditItems = creditByStudent[sid]?.items || [];
-      r.previousDebt = previousDebtByStudent[sid]?.total || 0;
-      r.arrearsMonths = (previousDebtByStudent[sid]?.months || []).sort((a, b) => String(a.monthKey).localeCompare(String(b.monthKey)));
       r.classId = String(klass.id);
       rollups[sid] = finalizeRollup(r);
     }
@@ -344,14 +289,76 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
     r.adjustmentItems = adjustmentByStudent[sid]?.items || [];
     r.creditAmount = creditByStudent[sid]?.total || 0;
     r.creditItems = creditByStudent[sid]?.items || [];
-    r.previousDebt = previousDebtByStudent[sid]?.total || 0;
-    r.arrearsMonths = previousDebtByStudent[sid]?.months || [];
     rollups[sid] = finalizeRollup(r);
   }
 
   const snapshots: Record<string, any> = {};
   for (const st of statuses) snapshots[String(st.student_id)] = st.snapshot || null;
-  return { monthKey, unitPrice, rollups, payments, tuitionMessages, snapshots, timings: { queries: queryDuration, arrears: priorQueryDuration } };
+  return { monthKey, unitPrice, rollups, payments, tuitionMessages, snapshots, paidCount, queryDuration };
+}
+
+function getBase(monthKey: string, cache: MonthCache) {
+  if (!cache.has(monthKey)) cache.set(monthKey, computeBase(monthKey));
+  return cache.get(monthKey)!;
+}
+
+/** Months before `monthKey` in which at least one student was marked paid. */
+async function trackedMonthsBefore(monthKey: string): Promise<string[]> {
+  const supabase = supabaseAdmin();
+  const months = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from("official_tuition_status").select("month_key").eq("paid", true).lt("month_key", monthKey)
+      .order("month_key", { ascending: true }).range(from, from + 999);
+    if (error) throw error;
+    for (const r of data || []) months.add(String(r.month_key));
+    if (!data || data.length < 1000) break;
+  }
+  return [...months].sort();
+}
+
+/** What a student still owes for an older month: the stored invoice when there is one, else the month's own charge. */
+function owedFor(base: MonthBase, sid: string) {
+  if (base.payments[`${base.monthKey}_${sid}`]?.paid) return 0;
+  const snap = base.snapshots[sid];
+  if (snap && Number.isFinite(Number(snap.currentAmount))) return Math.max(0, Math.round(Number(snap.currentAmount)));
+  return Math.max(0, Math.round(Number(base.rollups[sid]?.currentAmount || 0)));
+}
+
+/**
+ * A month with its old debt.
+ * Rule (decided by the school, 06/12/2026): an older month counts only if at least one student was
+ * marked "Đã nộp" in it. Then every student who has not paid that month owes its own charge, whether
+ * or not the invoice was sent. A month nobody marked paid is not carried.
+ */
+export async function computeTuitionMonth(monthKey: string, cache: MonthCache = new Map()): Promise<TuitionMonth> {
+  const base = await getBase(monthKey, cache);
+  const arrearsStarted = performance.now();
+  const tracked = await trackedMonthsBefore(monthKey);
+  const older = await Promise.all(tracked.map((m) => getBase(m, cache)));
+
+  const rollups: Record<string, any> = {};
+  for (const [sid, r0] of Object.entries(base.rollups)) {
+    const months: any[] = [];
+    for (const ob of older) {
+      const amount = owedFor(ob, sid);
+      if (amount <= 0) continue;
+      const src = ob.snapshots[sid] || ob.rollups[sid] || {};
+      months.push({
+        monthKey: ob.monthKey, amount,
+        tuitionAmount: Number(src.tuitionAmount || 0), adjustmentAmount: Number(src.adjustmentAmount || 0),
+        materialFee: Number(ob.rollups[sid]?.materialFee || src.materialFee || 0), creditAmount: Number(src.creditAmount || 0),
+        plannedSessions: Number(src.plannedSessions || 0), materialNote: ob.rollups[sid]?.materialNote || "",
+      });
+    }
+    const r = { ...r0, arrearsMonths: months, previousDebt: months.reduce((n, x) => n + x.amount, 0) };
+    rollups[sid] = finalizeRollup(r);
+  }
+  const arrears = performance.now() - arrearsStarted;
+  return {
+    monthKey, unitPrice: base.unitPrice, rollups, payments: base.payments, tuitionMessages: base.tuitionMessages, snapshots: base.snapshots,
+    timings: { queries: base.queryDuration, arrears },
+  };
 }
 
 /** The snapshot stored with an invoice: this month's numbers for one student. */
@@ -366,6 +373,8 @@ export function invoiceSnapshot(r: any) {
 export type YearMonthRow = {
   monthKey: string; students: number; charges: number; tuition: number; adjustments: number; materials: number; credits: number;
   collected: number; outstanding: number; paidStudents: number; sentStudents: number;
+  /** At least one student marked paid: only then do this month's unpaid amounts become debt. */
+  tracked: boolean;
 };
 
 /**
@@ -374,7 +383,7 @@ export type YearMonthRow = {
  * stored invoice, the invoice amount is used: that is what was actually collected.
  */
 export function summarizeMonth(m: Pick<TuitionMonth, "monthKey" | "rollups" | "payments" | "tuitionMessages" | "snapshots">): YearMonthRow {
-  const row: YearMonthRow = { monthKey: m.monthKey, students: 0, charges: 0, tuition: 0, adjustments: 0, materials: 0, credits: 0, collected: 0, outstanding: 0, paidStudents: 0, sentStudents: 0 };
+  const row: YearMonthRow = { monthKey: m.monthKey, students: 0, charges: 0, tuition: 0, adjustments: 0, materials: 0, credits: 0, collected: 0, outstanding: 0, paidStudents: 0, sentStudents: 0, tracked: false };
   for (const [sid, r] of Object.entries(m.rollups)) {
     const key = `${m.monthKey}_${sid}`;
     const paid = !!m.payments[key]?.paid;
@@ -392,5 +401,6 @@ export function summarizeMonth(m: Pick<TuitionMonth, "monthKey" | "rollups" | "p
     if (m.tuitionMessages[key]?.sent) row.sentStudents++;
   }
   row.outstanding = row.charges - row.collected;
+  row.tracked = row.paidStudents > 0;
   return row;
 }

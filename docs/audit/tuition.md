@@ -34,3 +34,11 @@ students deleted from the system and are not billed (same as before).
 - A month counts as old debt only when its invoice was sent or it has a material fee. A bare stored snapshot (left by
   "Đã nộp" then "Bỏ nộp") no longer turns an invoice nobody sent into debt (one such row existed: a test on 06/12).
 - Checked: yearly "Đã thu" July 93.030.000đ / August 90.940.000đ = stored invoices of paid rows.
+
+## Old-debt rule (decided by the school, 06/12/2026, 22:59)
+- An older month is carried into "Nợ cũ" only if at least one student was marked "Đã nộp" in that month.
+- In such a month every student who has not paid owes that month's own charge (stored invoice if any, else the month's
+  computed charge), whether or not the invoice was sent. A month nobody marked paid is not carried.
+- When an older month is recomputed, students who joined after it (enrollment date, else creation date) are left out.
+- Yearly page: months nobody marked paid show "chưa theo dõi" and are not added to the year's "Chưa thu".
+- This replaces the earlier "sent or material fee" rule.

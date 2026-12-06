@@ -10,7 +10,7 @@ import s from "./tuition.module.css";
 
 type Line = {
   monthKey: string; students: number; charges: number; tuition: number; adjustments: number; materials: number; credits: number;
-  collected: number; outstanding: number; paidStudents: number; sentStudents: number;
+  collected: number; outstanding: number; paidStudents: number; sentStudents: number; tracked: boolean;
 };
 type YearData = { year: string; currentMonth: string; months: Line[] };
 
@@ -22,6 +22,9 @@ export function TuitionYearPage({ today }: { today: string }) {
   const data = q.data && q.data.year === String(year) ? q.data : undefined;
   const lines = data?.months || [];
   const sum = Object.fromEntries(KEYS.map((k) => [k, lines.reduce((n, l) => n + l[k], 0)])) as Record<(typeof KEYS)[number], number>;
+  // Same rule as old debt: a month nobody marked paid is not followed up, so its unpaid part is not counted.
+  sum.outstanding = lines.filter((l) => l.tracked).reduce((n, l) => n + l.outstanding, 0);
+  const untracked = lines.filter((l) => !l.tracked && l.charges > 0 && (!data || l.monthKey <= data.currentMonth)).length;
   const rate = sum.charges ? Math.round((sum.collected / sum.charges) * 100) : 0;
   const maxCharge = Math.max(1, ...lines.map((l) => l.charges));
 
@@ -47,7 +50,7 @@ export function TuitionYearPage({ today }: { today: string }) {
             <div className={s.stats}>
               <div className={s.stat}><span>Phải thu cả năm</span><strong>{money(sum.charges)}</strong><small>học phí {money(sum.tuition)}</small></div>
               <div className={s.stat} data-tone="green"><span>Đã thu</span><strong>{money(sum.collected)}</strong><small>{rate}% số phải thu</small></div>
-              <div className={s.stat} data-tone="red"><span>Chưa thu</span><strong>{money(sum.outstanding)}</strong><small>gồm cả tháng chưa tới hạn</small></div>
+              <div className={s.stat} data-tone="red"><span>Chưa thu</span><strong>{money(sum.outstanding)}</strong><small>{untracked ? `không tính ${untracked} tháng chưa ai bấm “Đã nộp”` : "các tháng đã theo dõi"}</small></div>
               <div className={s.stat} data-tone="blue"><span>Phát sinh / Học liệu</span><strong>+{money(sum.adjustments + sum.materials)}</strong><small>−{money(sum.credits)} khấu trừ</small></div>
             </div>
 
@@ -77,7 +80,9 @@ export function TuitionYearPage({ today }: { today: string }) {
                         <td data-label="Khấu trừ">{l.credits ? `−${money(l.credits)}` : "0đ"}</td>
                         <td data-label="Phải thu"><b>{money(l.charges)}</b></td>
                         <td data-label="Đã thu" className={s.good}>{money(l.collected)}</td>
-                        <td data-label="Chưa thu" className={l.outstanding && !future ? s.debt : undefined}>{money(l.outstanding)}</td>
+                        <td data-label="Chưa thu" className={l.outstanding && l.tracked && !future ? s.debt : undefined}>
+                          {l.tracked || future || !l.charges ? money(l.outstanding) : <span className={s.muted}>chưa theo dõi</span>}
+                        </td>
                         <td data-label="Đã nộp">{l.paidStudents}/{l.students}</td>
                       </tr>
                     );
@@ -101,6 +106,7 @@ export function TuitionYearPage({ today }: { today: string }) {
             </div>
             <p className={s.muted}>
               Tháng đã nộp lấy đúng số tiền trên hóa đơn đã lưu; tháng chưa nộp tính theo danh sách lớp hiện tại. Tháng sau tháng hiện tại là số dự kiến.
+              “Chưa theo dõi”: tháng chưa ai được bấm “Đã nộp”, nên tiền chưa thu của tháng đó không tính và không chuyển thành nợ cũ.
             </p>
           </>
         )}

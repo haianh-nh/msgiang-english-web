@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canTuition } from "@/lib/auth";
-import { computeTuitionMonth, currentMonthKey, summarizeMonth } from "@/lib/server/tuition";
+import { computeTuitionMonth, currentMonthKey, summarizeMonth, type MonthCache } from "@/lib/server/tuition";
 
 /** Yearly tuition summary: one line per month of the year. */
 export async function GET(req: NextRequest) {
@@ -13,9 +13,10 @@ export async function GET(req: NextRequest) {
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
   try {
     const rows = [];
+    const cache: MonthCache = new Map(); // each month is computed once for the whole year
     // A few months at a time keeps the database load modest.
     for (let i = 0; i < months.length; i += 4) {
-      const part = await Promise.all(months.slice(i, i + 4).map((m) => computeTuitionMonth(m)));
+      const part = await Promise.all(months.slice(i, i + 4).map((m) => computeTuitionMonth(m, cache)));
       rows.push(...part.map(summarizeMonth));
     }
     return NextResponse.json({ ok: true, year, currentMonth: currentMonthKey(), months: rows }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });

@@ -15,6 +15,7 @@ function builder(table: string) {
     lt: (c: string, v: any) => ((rows = rows.filter((r) => r[c] < v)), q),
     in: (c: string, vs: any[]) => ((rows = rows.filter((r) => vs.includes(r[c]))), q),
     or: () => q,
+    range: (a: number, b: number) => ((rows = rows.slice(a, b + 1)), q),
     then: (res: any) => res({ data: rows, error: null }),
   };
   return q;
@@ -34,9 +35,12 @@ beforeEach(() => {
       { id: "c0", name: "G2.1", status: "ended", start_date: "2026-01-01", end_date: "2026-05-30", official_class_schedules: [mon], official_students: [{ id: "s9" }] },
     ],
     official_tuition_status: [
-      // October unpaid: own charge 630k. November unpaid: own 630k, carried October's 630k (amount 1.26M).
+      // October: s1 sent, unpaid (own 630k); someone else paid, so October is a tracked month.
       { student_id: "s1", month_key: "2026-10", paid: false, message_sent: true, material_fee: 0, snapshot: { amount: 630000, currentAmount: 630000 } },
+      { student_id: "sx", month_key: "2026-10", paid: true, message_sent: true, material_fee: 0, snapshot: { amount: 630000, currentAmount: 630000 } },
+      // November: s1 sent, unpaid, stored total 1.26M includes October's debt; tracked too.
       { student_id: "s1", month_key: "2026-11", paid: false, message_sent: true, material_fee: 0, snapshot: { amount: 1260000, currentAmount: 630000, previousDebt: 630000 } },
+      { student_id: "sx", month_key: "2026-11", paid: true, message_sent: false, material_fee: 0, snapshot: null },
     ],
     official_tuition_credits: [{ id: "cr1", student_id: "s1", target_month: "2026-12", status: "active", amount: 70000 }],
     official_tuition_adjustments: [],
@@ -57,10 +61,26 @@ describe("tuition month", () => {
     expect(r.classId).toBe("c1");
   });
 
-  it("a month that was paid then un-paid, never sent, is not old debt", async () => {
-    tables.official_tuition_status.push({ student_id: "s1", month_key: "2026-09", paid: false, message_sent: false, material_fee: 0, snapshot: { amount: 630000, currentAmount: 630000 } });
+  it("a month nobody marked paid is not carried, even if invoices were sent", async () => {
+    tables.official_tuition_status.push({ student_id: "s1", month_key: "2026-09", paid: false, message_sent: true, material_fee: 0, snapshot: { amount: 630000, currentAmount: 630000 } });
     const r = (await computeTuitionMonth("2026-12")).rollups.s1;
     expect(r.arrearsMonths.map((x: any) => x.monthKey)).toEqual(["2026-10", "2026-11"]);
+  });
+
+  it("in a tracked month every unpaid student owes, sent or not, from that month's own charge", async () => {
+    // s1 has no row at all in August; August is tracked because sx paid.
+    tables.official_tuition_status.push({ student_id: "sx", month_key: "2026-08", paid: true, message_sent: false, material_fee: 0, snapshot: null });
+    const r = (await computeTuitionMonth("2026-12")).rollups.s1;
+    expect(r.arrearsMonths.map((x: any) => [x.monthKey, x.amount])).toEqual([["2026-08", 630000], ["2026-10", 630000], ["2026-11", 630000]]);
+    // s2 only bills from 2027-01, so it owes nothing for August.
+    expect((await computeTuitionMonth("2026-12")).rollups.s2.previousDebt).toBe(0);
+  });
+
+  it("a student who joined later does not owe for earlier months", async () => {
+    tables.official_classes[0].official_students.push({ id: "s3", status: "active", created_at: "2026-11-03T02:00:00Z" });
+    tables.official_tuition_status.push({ student_id: "sx", month_key: "2026-08", paid: true, snapshot: null });
+    const r = (await computeTuitionMonth("2026-12")).rollups.s3;
+    expect(r.arrearsMonths.map((x: any) => x.monthKey)).toEqual(["2026-11"]);
   });
 
   it("a student whose billing starts later is listed with 0 lessons; ended classes are left out", async () => {
