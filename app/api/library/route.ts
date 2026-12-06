@@ -100,8 +100,9 @@ function toClientRow(row: any) {
     fileSize: Number(row.file_size || 0),
     bucket: row.storage_bucket,
     storagePath: row.storage_path,
-    publicUrl: row.public_url || "",
-    url: row.public_url || "",
+    // Files are served through /api/library/[id]/file (login required), never by public link.
+    publicUrl: "",
+    url: `/api/library/${row.id}/file`,
     uploadedBy: row.uploader_name || "Unknown",
     uploadedById: row.uploaded_by || "",
     uploadedAt: row.created_at,
@@ -128,6 +129,9 @@ export async function POST(req: NextRequest) {
   const { user, response } = await requireUser();
   if (response) return response;
   if (!canUseLibrary(user)) return NextResponse.json({ error: "Không có quyền thêm tài liệu" }, { status: 403 });
+
+  // Step 2 of a direct upload: the file is already in storage, save its details.
+  if ((req.headers.get("content-type") || "").includes("application/json")) return saveUploaded(req, user);
 
   const form = await req.formData();
   const file = form.get("file");
@@ -170,8 +174,7 @@ export async function POST(req: NextRequest) {
 
   if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 });
 
-  const { data: publicData } = supabase.storage.from(BUCKET).getPublicUrl(storagePath);
-  const publicUrl = publicData.publicUrl || "";
+  const publicUrl = "";
 
   const { data, error } = await supabase
     .from("official_exercise_library")
@@ -198,5 +201,47 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  return NextResponse.json({ ok: true, item: toClientRow(data) });
+}
+
+async function saveUploaded(req: NextRequest, user: any) {
+  const body = await req.json().catch(() => ({}));
+  const path = String(body.path || "");
+  const title = String(body.title || "").trim().slice(0, 200);
+  const level = String(body.level || "All").trim().slice(0, 60) || "All";
+  let skill = String(body.skill || "").trim();
+  const unit = String(body.unit || "").trim().slice(0, 120);
+  const fileName = String(body.fileName || "").slice(0, 255);
+  if (!title) return NextResponse.json({ error: "Nhập tên tài liệu" }, { status: 400 });
+  if (!SKILLS.has(skill)) skill = "Other";
+  // Only paths handed out by /api/library/upload-url are accepted.
+  if (!/^uploads\/(word|pdf|audio)\/[\w.-]+$/.test(path)) return NextResponse.json({ error: "Đường dẫn file không hợp lệ" }, { status: 400 });
+
+  const supabase = supabaseAdmin();
+  const folder = path.slice(0, path.lastIndexOf("/"));
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const { data: listed, error: listError } = await supabase.storage.from(BUCKET).list(folder, { search: name, limit: 5 });
+  const obj = (listed || []).find((o: any) => o.name === name);
+  if (listError || !obj) return NextResponse.json({ error: "Chưa thấy file đã tải lên, thử lại." }, { status: 400 });
+  const size = Number(obj.metadata?.size || 0);
+  const mime = String(obj.metadata?.mimetype || body.mimeType || "");
+  const type = normalizeType(null, { name: fileName, type: mime } as any);
+  if (size > MAX_FILE_SIZE) {
+    await supabase.storage.from(BUCKET).remove([path]);
+    return NextResponse.json({ error: "File quá lớn, tối đa 50MB" }, { status: 400 });
+  }
+
+  const { data, error } = await supabase
+    .from("official_exercise_library")
+    .insert({
+      type, title, level, skill, unit, file_name: fileName || name, mime_type: mime, file_size: size,
+      storage_bucket: BUCKET, storage_path: path, public_url: "", uploaded_by: user.id, uploader_name: user.name || user.phone || "Unknown",
+    })
+    .select("*")
+    .single();
+  if (error) {
+    await supabase.storage.from(BUCKET).remove([path]);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, item: toClientRow(data) });
 }

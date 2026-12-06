@@ -54,26 +54,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
   if (itemError || !item) return NextResponse.json({ error: "Không tìm thấy tài liệu" }, { status: 404 });
 
-  const { data: fileData, error: downloadError } = await supabase.storage
-    .from(item.storage_bucket)
-    .download(item.storage_path);
-  if (downloadError || !fileData) {
-    return NextResponse.json({ error: downloadError?.message || "Không tải được tài liệu" }, { status: 500 });
-  }
-
+  // A short-lived signed link instead of streaming the file through the function
+  // (Vercel caps responses at ~4.5MB, so large files could not be opened).
   const fileName = String(item.file_name || item.title || "tai-lieu");
   const download = req.nextUrl.searchParams.get("download") === "1";
-  const disposition = download ? "attachment" : "inline";
-  const body = await fileData.arrayBuffer();
-
-  return new Response(body, {
-    status: 200,
-    headers: {
-      "Content-Type": inferredMime(fileName, String(item.mime_type || fileData.type || "")),
-      "Content-Length": String(body.byteLength),
-      "Content-Disposition": `${disposition}; filename="${asciiFileName(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-      "Cache-Control": "private, max-age=300",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  const { data: signed, error: signError } = await supabase.storage
+    .from(item.storage_bucket)
+    .createSignedUrl(item.storage_path, 300, download ? { download: fileName } : undefined);
+  if (signError || !signed?.signedUrl) {
+    return NextResponse.json({ error: signError?.message || "Không tải được tài liệu" }, { status: 500 });
+  }
+  return NextResponse.redirect(signed.signedUrl, { status: 302, headers: { "Cache-Control": "private, no-store" } });
 }
