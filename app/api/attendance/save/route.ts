@@ -470,7 +470,9 @@ export async function POST(req: NextRequest) {
   const keyError = checkSessionKey(body, sessionKey, classId);
   if (keyError) return NextResponse.json({ error: keyError, code: "session_mismatch" }, { status: 400 });
   try {
-    const studentIds = [...new Set(normalizedRows.map((r: any) => r.student_id))];
+    // Ids are uuids; anything else cannot be a student and must not reach the query.
+    const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+    const studentIds = [...new Set(normalizedRows.map((r: any) => String(r.student_id)))].filter(isUuid);
     const [enrolledQ, plannedQ, existingQ] = await Promise.all([
       supabase.from("official_students").select("id").eq("class_id", classId).in("id", studentIds.length ? studentIds : ["-"]),
       supabase.from("official_makeup_plans").select("student_id").eq("target_session_key", sessionKey),
