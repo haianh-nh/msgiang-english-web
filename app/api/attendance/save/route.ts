@@ -474,7 +474,9 @@ export async function POST(req: NextRequest) {
     const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
     const studentIds = [...new Set(normalizedRows.map((r: any) => String(r.student_id)))].filter(isUuid);
     const [enrolledQ, plannedQ, existingQ] = await Promise.all([
-      supabase.from("official_students").select("id").eq("class_id", classId).in("id", studentIds.length ? studentIds : ["-"]),
+      studentIds.length
+        ? supabase.from("official_students").select("id").eq("class_id", classId).in("id", studentIds)
+        : Promise.resolve({ data: [] as any[], error: null }),
       supabase.from("official_makeup_plans").select("student_id").eq("target_session_key", sessionKey),
       supabase.from("official_attendance_rows").select("student_id").eq("session_key", sessionKey),
     ]);
