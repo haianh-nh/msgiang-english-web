@@ -14,7 +14,17 @@ Verified on the Preview (test database msgiang-test), week 30/11–06/12/2026:
 4. Double-clicking "Lưu" could send two saves; now guarded.
 5. A failed save cleared the teacher's choices; now the choices stay and the server error is shown.
 
+6. Server trusted the browser for the session: a teacher could send today's date with an older session's key and
+   edit a locked day. The key must now match date/day/time (all 492 stored keys follow the format).
+7. Server trusted the roster: any student id could be written into a class. Official rows must be students of the class,
+   makeup rows need a plan for that session (or be added in the same request).
+8. A lesson with saved attendance could be cancelled, crediting next month's tuition for a lesson that happened. Refused now.
+9. A class makeup could be created for a lesson that was never cancelled, and its weekday came from the browser. Both fixed.
+
+P3 verified on the Preview: cancel G4.1 Mon 07/12 → 14 credits of 70 000 for 2027-01; makeup 14/12 17:00 saved;
+re-open → makeup cancelled, 14 credits cancelled. Guard checks answered 400/409 as expected.
+
 ## Still open (later stages)
 
-- The server trusts the roster the browser sends; to be checked server-side before switch-over.
-- Cancel lessons, create class makeups / tutoring, add manual makeups in the popup: P3 (old UI link shown meanwhile).
+- Tutoring classes and assigning pending absences into a lesson: moved to the Học bù stage (they need the pending list).
+- Manual makeup inside the attendance popup (old UI only, managers): Học bù stage.
