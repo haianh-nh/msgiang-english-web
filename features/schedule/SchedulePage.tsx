@@ -80,15 +80,9 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
         <span className={s.cardFoot}>
           <span className={s.pill} data-status={st.key}>{st.label}</span>
           {x.cancelled ? <span className={s.cardMeta}>{x.cancelReason}</span> : <span className={s.cardMeta}>{rosterSize(x)} HS</span>}
+          {sum && sum.absent > 0 && <span className={s.tag} data-tone="red">Vắng {sum.absent}</span>}
+          {sum && sum.late > 0 && <span className={s.tag} data-tone="amber">Muộn {sum.late}</span>}
         </span>
-        {sum && (
-          <span className={s.cardFoot}>
-            {sum.absent > 0
-              ? <span className={s.tag} data-tone="red">Vắng {sum.absent}</span>
-              : <span className={s.tag} data-tone="green">Không ai vắng</span>}
-            {sum.late > 0 && <span className={s.tag} data-tone="amber">Muộn {sum.late}</span>}
-          </span>
-        )}
         {x.cancelled && x.makeup && <span className={s.cardMeta}>Dạy bù {shortDate(x.makeup.date)} {x.makeup.start}</span>}
       </>
     );
