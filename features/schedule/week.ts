@@ -8,6 +8,7 @@ export type WeekClass = ClassLike & { teacher?: string; ta?: string; students?: 
 export type MakeupSessionRow = {
   id: string; classId: string; className?: string; teacherId?: string | null; teacher?: string;
   sourceSessionKey?: string; date: string; day?: string; start: string; end: string; sessionKind?: string; reason?: string;
+  classSnapshot?: { name?: string; teacher?: string; students?: { id: string; name?: string }[] } | null;
 };
 
 export type ScheduleData = {
@@ -35,6 +36,8 @@ export type WeekSession = {
   cancelled: boolean;
   cancelReason?: string;
   studentCount: number;
+  /** Students of a tutoring/makeup-only class that is not in /api/classes. */
+  snapshotStudents?: { id: string; name?: string }[];
 };
 
 export type StatusKey = "cancelled" | "todo" | "live" | "done" | "unattended";
@@ -97,7 +100,8 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
       date: m.date, day, start: m.start, end: m.end,
       kind: m.sessionKind === "tutoring" ? "tutoring" : "class_makeup",
       cancelled: false,
-      studentCount: cls?.students?.length || 0,
+      studentCount: cls?.students?.length ?? m.classSnapshot?.students?.length ?? 0,
+      snapshotStudents: cls ? undefined : m.classSnapshot?.students || [],
     });
   }
 

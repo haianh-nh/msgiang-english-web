@@ -37,6 +37,12 @@ describe("buildWeekSessions", () => {
     expect(rows[2].cancelReason).toBe("GV ốm");
     expect(rows[3].key).toBe("c1|2026-12-05|Sat|09:00-10:30");
   });
+  it("tutoring class missing from /api/classes uses the session snapshot", () => {
+    const sch = { classMakeupSessions: [{ id: "k1", classId: "cx", className: "Học kèm", date: "2026-12-02", start: "18:00", end: "18:30", sessionKind: "tutoring", classSnapshot: { students: [{ id: "s5", name: "Gia" }] } }] };
+    const [row] = buildWeekSessions({ classes, teachers, schedule: sch, user: admin, weekStart: WEEK }).filter((r) => r.kind === "tutoring");
+    expect(row.studentCount).toBe(1);
+    expect(buildRoster(row, classes, sch).map((r) => r.name)).toEqual(["Gia"]);
+  });
   it("teacher only sees own classes", () => {
     const rows = buildWeekSessions({ classes, teachers, schedule: null, user: teacher, weekStart: WEEK });
     expect(rows.map((r) => r.className)).toEqual(["G3.1", "G3.1"]);

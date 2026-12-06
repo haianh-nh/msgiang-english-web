@@ -42,8 +42,9 @@ export function canReopenAttendance(user: SessionUser, s: WeekSession, nowMs: nu
 export function buildRoster(s: WeekSession, classes: WeekClass[], schedule: ScheduleData): RosterRow[] {
   const cls = classes.find((c) => c.id === s.classId);
   const record = schedule?.attendanceSessions?.["att_" + s.key];
-  const official: RosterRow[] = (cls?.students || []).map((st) => ({
-    rowKey: `official_${st.id}`, studentId: st.id, name: st.name || "Học sinh", type: "official", sourceClassName: cls?.name || "",
+  const officialStudents = cls?.students || s.snapshotStudents || [];
+  const official: RosterRow[] = officialStudents.map((st) => ({
+    rowKey: `official_${st.id}`, studentId: st.id, name: st.name || "Học sinh", type: "official", sourceClassName: cls?.name || s.className,
   }));
 
   const seen = new Set(official.map((r) => r.rowKey));
