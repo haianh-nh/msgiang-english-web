@@ -1,0 +1,37 @@
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+// A 401 from these endpoints is a form error (wrong password), not an expired session.
+const NO_REDIRECT_ON_401 = ["/api/auth/login", "/api/auth/me"];
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: "same-origin", ...init });
+  } catch {
+    throw new ApiError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", 0);
+  }
+  const body: any = await res.json().catch(() => ({}));
+  if (res.ok) return body as T;
+
+  const message = typeof body?.error === "string" && body.error ? body.error : `Lỗi máy chủ (${res.status})`;
+  if (res.status === 401 && !NO_REDIRECT_ON_401.some((p) => path.startsWith(p)) && typeof window !== "undefined") {
+    window.location.assign("/login?next=" + encodeURIComponent(window.location.pathname));
+  }
+  throw new ApiError(message, res.status);
+}
+
+export const apiGet = <T = unknown>(path: string) => request<T>(path, { method: "GET" });
+
+export const apiPost = <T = unknown>(path: string, body?: unknown) =>
+  request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+export const swrFetcher = <T = unknown>(path: string) => apiGet<T>(path);

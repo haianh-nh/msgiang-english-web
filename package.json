@@ -9,7 +9,8 @@
     "seed:admin": "node --env-file=.env.local scripts/seed-admin.mjs",
     "check": "next build",
     "audit": "node scripts/audit-phase8d4-13.mjs",
-    "verify": "npm run audit && node scripts/smoke-module-loader-phase8d4-9.mjs && node scripts/smoke-attendance-phase8d4-8.mjs && node scripts/smoke-makeup-backlog-phase8d4-8.mjs && node scripts/smoke-library-preview-phase8d4-9.mjs && node scripts/smoke-library-tabs-phase8d4-11.mjs && node scripts/smoke-library-fast-phase8d4-12.mjs && node scripts/smoke-tutoring-today-phase8d4-10.mjs && npm run build"
+    "verify": "npm run audit && node scripts/smoke-module-loader-phase8d4-9.mjs && node scripts/smoke-attendance-phase8d4-8.mjs && node scripts/smoke-makeup-backlog-phase8d4-8.mjs && node scripts/smoke-library-preview-phase8d4-9.mjs && node scripts/smoke-library-tabs-phase8d4-11.mjs && node scripts/smoke-library-fast-phase8d4-12.mjs && node scripts/smoke-tutoring-today-phase8d4-10.mjs && npm run build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.110.2",
@@ -19,12 +20,19 @@
     "papaparse": "5.5.4",
     "react": "19.2.7",
     "react-dom": "19.2.7",
+    "swr": "^2.5.1",
     "xlsx": "0.18.5"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "26.1.1",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
-    "typescript": "5.7.3"
+    "@vitejs/plugin-react": "^4.7.0",
+    "jsdom": "^25.0.1",
+    "typescript": "5.7.3",
+    "vitest": "^3.2.7"
   }
 }
