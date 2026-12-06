@@ -73,3 +73,23 @@ describe("tuition month", () => {
     expect(invoiceSnapshot({ amount: 1820000.4, currentAmount: 560000, previousDebt: 1260000, student: { name: "x" } })).toMatchObject({ amount: 1820000, currentAmount: 560000, previousDebt: 1260000 });
   });
 });
+
+import { summarizeMonth } from "@/lib/server/tuition";
+describe("yearly summary line", () => {
+  const r = (o: any) => ({ tuitionAmount: 630000, adjustmentAmount: 0, materialFee: 0, creditAmount: 0, currentAmount: 630000, previousDebt: 0, amount: 630000, ...o });
+  it("counts each month's own charge, uses the stored invoice when paid, skips 0đ unpaid students", () => {
+    const line = summarizeMonth({
+      monthKey: "2026-11",
+      rollups: {
+        a: r({ previousDebt: 500000, amount: 1130000 }),          // unpaid, carried debt not counted again
+        b: r({}),                                                   // paid with invoice of 560k (a credit was applied then)
+        c: r({ tuitionAmount: 0, currentAmount: 0, amount: 0 }),  // nothing to pay
+        d: r({ materialFee: 120000, currentAmount: 750000, amount: 750000 }),
+      },
+      payments: { "2026-11_b": { paid: true } },
+      tuitionMessages: { "2026-11_a": { sent: true }, "2026-11_b": { sent: true } },
+      snapshots: { b: { currentAmount: 560000, tuitionAmount: 630000, creditAmount: 70000 } },
+    });
+    expect(line).toMatchObject({ students: 3, charges: 630000 + 560000 + 750000, collected: 560000, outstanding: 1380000, paidStudents: 1, sentStudents: 2, materials: 120000, credits: 70000 });
+  });
+});

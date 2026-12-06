@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
@@ -20,8 +21,8 @@ const addMonth = (m: string, n: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
-export function TuitionPage({ today }: { today: string }) {
-  const [month, setMonth] = useState(today.slice(0, 7));
+export function TuitionPage({ today, initialMonth }: { today: string; initialMonth?: string }) {
+  const [month, setMonth] = useState(initialMonth && /^\d{4}-\d{2}$/.test(initialMonth) ? initialMonth : today.slice(0, 7));
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -75,6 +76,7 @@ export function TuitionPage({ today }: { today: string }) {
           <p className={s.sub}>Thu trước theo tháng. Khoản phát sinh của học sinh mới được gộp vào hóa đơn tháng sau.</p>
         </div>
         <div className={s.monthNav}>
+          <Link href="/hoc-phi/nam" className={s.yearLink}>Tổng theo năm</Link>
           <Button variant="ghost" size="sm" type="button" onClick={() => setMonth(addMonth(month, -1))} aria-label="Tháng trước">‹</Button>
           <label className={s.monthPick}>
             <span className="sr-only">Tháng</span>

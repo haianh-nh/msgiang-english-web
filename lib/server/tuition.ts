@@ -153,6 +153,8 @@ export type TuitionMonth = {
   rollups: Record<string, any>;
   payments: Record<string, any>;
   tuitionMessages: Record<string, any>;
+  /** Stored invoice of this month per student (null when none was issued). */
+  snapshots: Record<string, any>;
   timings: { queries: number; arrears: number };
 };
 
@@ -344,7 +346,9 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
     rollups[sid] = finalizeRollup(r);
   }
 
-  return { monthKey, unitPrice, rollups, payments, tuitionMessages, timings: { queries: queryDuration, arrears: priorQueryDuration } };
+  const snapshots: Record<string, any> = {};
+  for (const st of statuses) snapshots[String(st.student_id)] = st.snapshot || null;
+  return { monthKey, unitPrice, rollups, payments, tuitionMessages, snapshots, timings: { queries: queryDuration, arrears: priorQueryDuration } };
 }
 
 /** The snapshot stored with an invoice: this month's numbers for one student. */
@@ -354,4 +358,36 @@ export function invoiceSnapshot(r: any) {
   const out: Record<string, number> = {};
   for (const k of keys) out[k] = Math.round(Number(r[k] || 0));
   return out;
+}
+
+export type YearMonthRow = {
+  monthKey: string; students: number; charges: number; tuition: number; adjustments: number; materials: number; credits: number;
+  collected: number; outstanding: number; paidStudents: number; sentStudents: number;
+};
+
+/**
+ * One line of the yearly summary. Each student counts with that month's own charge
+ * (no carried debt, so a debt is never counted in two months). For a paid month with a
+ * stored invoice, the invoice amount is used: that is what was actually collected.
+ */
+export function summarizeMonth(m: Pick<TuitionMonth, "monthKey" | "rollups" | "payments" | "tuitionMessages" | "snapshots">): YearMonthRow {
+  const row: YearMonthRow = { monthKey: m.monthKey, students: 0, charges: 0, tuition: 0, adjustments: 0, materials: 0, credits: 0, collected: 0, outstanding: 0, paidStudents: 0, sentStudents: 0 };
+  for (const [sid, r] of Object.entries(m.rollups)) {
+    const key = `${m.monthKey}_${sid}`;
+    const paid = !!m.payments[key]?.paid;
+    const snap = m.snapshots?.[sid];
+    const fromSnap = paid && snap && Number.isFinite(Number(snap.currentAmount));
+    const own = Math.max(0, Math.round(fromSnap ? Number(snap.currentAmount) : Number(r.currentAmount || 0)));
+    if (own <= 0 && !paid) continue;
+    row.students++;
+    row.charges += own;
+    row.tuition += fromSnap ? Number(snap.tuitionAmount || 0) : Number(r.tuitionAmount || 0);
+    row.adjustments += fromSnap ? Number(snap.adjustmentAmount || 0) : Number(r.adjustmentAmount || 0);
+    row.materials += fromSnap ? Number(snap.materialFee || 0) : Number(r.materialFee || 0);
+    row.credits += fromSnap ? Number(snap.creditAmount || 0) : Number(r.creditAmount || 0);
+    if (paid) { row.collected += own; row.paidStudents++; }
+    if (m.tuitionMessages[key]?.sent) row.sentStudents++;
+  }
+  row.outstanding = row.charges - row.collected;
+  return row;
 }
