@@ -25,6 +25,10 @@ describe("tuition derive", () => {
       ["G3.1", "An", false, true], ["G3.1", "Bình", true, false], ["G3.2", "Chi", false, false],
     ]);
   });
+  it("groups follow the grade order of the Lớp học page", () => {
+    const g = groupByClass([{ ...rows[0], classId: "x", className: "Bảo 1-1" }, ...rows]);
+    expect(g.map((x) => x.className)).toEqual(["G3.1", "G3.2", "Bảo 1-1"]);
+  });
   it("filters and totals", () => {
     expect(filterRows(rows, "", "unpaid").map((r) => r.studentName)).toEqual(["An"]); // 0đ rows are not "chưa đóng"
     expect(filterRows(rows, "", "unsent").map((r) => r.studentName)).toEqual(["Bình"]);

@@ -1,6 +1,7 @@
 // Tuition screen rules, ported from public/v15/modules/tuition.js and app.js
 // (baseBillingRows, filteredBillingRows, groupBillingRowsByClass, tuitionMessageText).
 import { matches } from "@/features/makeup/derive";
+import { sortByGrade } from "@/features/classes/derive";
 
 export type AdjustmentItem = {
   id: string; type?: string; sourceMonth?: string; targetMonth?: string; enrollmentStartDate?: string;
@@ -61,7 +62,8 @@ export function groupByClass(rows: BillingRow[]) {
     if (r.paid) g.paid++;
     if (r.sent) g.sent++;
   }
-  return [...map.values()];
+  // Same class order as the Lớp học page: by grade, other classes (1-1, …) last.
+  return sortByGrade([...map.values()].map((g) => ({ ...g, name: g.className }))).map(({ name: _n, ...g }) => g);
 }
 
 export function totals(rows: BillingRow[]) {
