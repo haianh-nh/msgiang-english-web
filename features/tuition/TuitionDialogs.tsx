@@ -123,3 +123,34 @@ export function BulkSentDialog({ rows, monthKey, label, onClose, onChanged }: { 
     </Dialog>
   );
 }
+
+export function BulkPaidDialog({ rows, monthKey, mode, onClose, onChanged }: { rows: BillingRow[]; monthKey: string; mode: "paid" | "unpaid"; onClose: () => void; onChanged: (m: string) => void }) {
+  const act = useAction();
+  const total = rows.reduce((sum, r) => sum + r.amount, 0);
+  const withDebt = rows.filter((r) => r.previousDebt > 0).length;
+  async function submit() {
+    const ok = await act.run(() => apiPost("/api/tuition/status/bulk", { monthKey, action: mode, items: rows.map((r) => ({ studentId: r.studentId })) }));
+    if (ok) onChanged(mode === "paid" ? `Đã đánh dấu đã nộp cho ${rows.length} học sinh.` : `Đã hủy trạng thái đã nộp của ${rows.length} học sinh.`);
+  }
+  return (
+    <Dialog title={mode === "paid" ? "Đã nộp tất cả" : "Hủy nộp tất cả"} subtitle={monthLabel(monthKey)} onClose={onClose} busy={act.busy} error={act.error} size="sm"
+      footer={<>
+        <Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Không</Button>
+        <Button type="button" onClick={submit} disabled={act.busy}>
+          {act.busy ? "Đang lưu…" : mode === "paid" ? `Xác nhận đã nộp ${rows.length} học sinh` : `Xác nhận hủy nộp ${rows.length} học sinh`}
+        </Button>
+      </>}>
+      {mode === "paid" ? (
+        <p className={noticeClass}>
+          Đánh dấu <b>{rows.length}</b> học sinh chưa nộp trong danh sách đang hiển thị là đã nộp, tổng <b>{money(total)}</b>.
+          {withDebt > 0 && ` ${withDebt} em có nợ cũ: các tháng nợ cũng được tính là đã nộp.`}
+        </p>
+      ) : (
+        <p className={dangerClass}>
+          Bỏ trạng thái đã nộp {monthLabel(monthKey).toLowerCase()} của <b>{rows.length}</b> học sinh trong danh sách đang hiển thị.
+          Các tháng nợ cũ đã được tính nộp cùng lúc trước đó vẫn giữ là đã nộp.
+        </p>
+      )}
+    </Dialog>
+  );
+}

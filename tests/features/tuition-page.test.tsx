@@ -17,12 +17,19 @@ const stateFor = (month: string) => ({
 });
 const classes = { classes: [{ id: "c1", name: "G3.1", students: [{ id: "s1", name: "An", parentPhone: "0901" }, { id: "s2", name: "Bình" }] }] };
 
+let paidAll = false;
 function mockApi() {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     const json = (b: unknown) => new Response(JSON.stringify(b));
-    if (url.startsWith("/api/tuition/state")) return json(stateFor(new URL(url, "http://x").searchParams.get("month")!));
+    if (url.startsWith("/api/tuition/state")) {
+      const st: any = stateFor(new URL(url, "http://x").searchParams.get("month")!);
+      if (paidAll) st.payments[`${st.monthKey}_s1`] = { paid: true };
+      return json(st);
+    }
+    if (url === "/api/tuition/status/bulk" && JSON.parse(String(init?.body)).action === "paid") paidAll = true;
+    if (url === "/api/tuition/status/bulk" && JSON.parse(String(init?.body)).action === "unpaid") paidAll = false;
     if (url === "/api/classes") return json(classes);
     return json({ ok: true });
   }));
@@ -107,5 +114,32 @@ describe("TuitionPage", () => {
     await screen.findByRole("row", { name: "An" });
     await userEvent.setup().click(screen.getByRole("button", { name: "Tháng trước" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/tuition/state?month=2026-11")).toBe(true));
+  });
+
+  it("Đã nộp tất cả marks the unpaid students, then the button becomes Hủy nộp tất cả", async () => {
+    paidAll = false;
+    const calls = mockApi();
+    renderPage();
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole("button", { name: "Đã nộp tất cả (1)" }));
+    let dlg = screen.getByRole("dialog");
+    expect(within(dlg).getByText(/1 em có nợ cũ/)).toBeTruthy();
+    await u.click(within(dlg).getByRole("button", { name: "Xác nhận đã nộp 1 học sinh" }));
+    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status/bulk")).toEqual([{ monthKey: "2026-12", action: "paid", items: [{ studentId: "s1" }] }]));
+    await u.click(await screen.findByRole("button", { name: "Hủy nộp tất cả" }));
+    dlg = screen.getByRole("dialog");
+    await u.click(within(dlg).getByRole("button", { name: "Xác nhận hủy nộp 2 học sinh" }));
+    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status/bulk")[1]).toEqual({ monthKey: "2026-12", action: "unpaid", items: [{ studentId: "s1" }, { studentId: "s2" }] }));
+    expect(await screen.findByRole("button", { name: "Đã nộp tất cả (1)" })).toBeTruthy(); // mock keeps s2 paid
+  });
+
+  it("the bulk buttons follow the filtered list", async () => {
+    paidAll = false;
+    mockApi();
+    renderPage();
+    const u = userEvent.setup();
+    await screen.findByRole("button", { name: "Đã nộp tất cả (1)" });
+    await u.type(screen.getByLabelText("Tìm học sinh"), "Bình");
+    expect(screen.getByRole("button", { name: "Hủy nộp tất cả" })).toBeTruthy(); // Bình alone is already paid
   });
 });

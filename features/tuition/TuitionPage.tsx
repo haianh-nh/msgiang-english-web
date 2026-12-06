@@ -5,12 +5,13 @@ import useSWR from "swr";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { apiPost, ApiError, swrFetcher } from "@/lib/client/api";
 import { arrearsText, billingRows, filterRows, groupByClass, money, monthLabel, totals, type BillingRow, type StatusFilter, type TuitionState } from "./derive";
-import { AdjustmentDialog, BulkSentDialog, MaterialDialog, MessageDialog } from "./TuitionDialogs";
+import { AdjustmentDialog, BulkPaidDialog, BulkSentDialog, MaterialDialog, MessageDialog } from "./TuitionDialogs";
 import s from "./tuition.module.css";
 
 type Open =
   | { kind: "message" | "material" | "adjustment"; row: BillingRow }
   | { kind: "bulk"; rows: BillingRow[]; label: string }
+  | { kind: "bulkPaid"; rows: BillingRow[]; mode: "paid" | "unpaid" }
   | null;
 
 const addMonth = (m: string, n: number) => {
@@ -37,6 +38,10 @@ export function TuitionPage({ today }: { today: string }) {
   const groups = groupByClass(rows);
   const t = totals(rows);
   const unsent = rows.filter((r) => !r.sent && r.amount > 0);
+  // "Đã nộp tất cả" turns into "Hủy nộp tất cả" once everyone with something to pay has paid.
+  const payable = rows.filter((r) => r.amount > 0 || r.paid);
+  const unpaidRows = payable.filter((r) => !r.paid);
+  const allPaid = payable.length > 0 && unpaidRows.length === 0;
   const ready = !!stateQ.data && !!classesQ.data && stateQ.data.monthKey === month;
 
   const changed = (m: string) => { setOpen(null); setFlash(m); stateQ.mutate(); };
@@ -107,6 +112,15 @@ export function TuitionPage({ today }: { today: string }) {
             <span className={s.spacer} />
             <Button variant="ghost" size="sm" type="button" onClick={() => setClosed(new Set())}>Mở tất cả</Button>
             <Button variant="ghost" size="sm" type="button" onClick={() => setClosed(new Set(groups.map((g) => g.classId)))}>Thu gọn tất cả</Button>
+            {allPaid ? (
+              <Button variant="ghost" size="sm" type="button" onClick={() => setOpen({ kind: "bulkPaid", rows: payable.filter((r) => r.paid), mode: "unpaid" })}>
+                Hủy nộp tất cả
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" type="button" disabled={!unpaidRows.length} onClick={() => setOpen({ kind: "bulkPaid", rows: unpaidRows, mode: "paid" })}>
+                Đã nộp tất cả ({unpaidRows.length})
+              </Button>
+            )}
             <Button size="sm" type="button" disabled={!unsent.length} onClick={() => setOpen({ kind: "bulk", rows: unsent, label: "Danh sách đang lọc" })}>
               Đánh dấu đã gửi ({unsent.length})
             </Button>
@@ -183,6 +197,7 @@ export function TuitionPage({ today }: { today: string }) {
       {open?.kind === "message" && <MessageDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "material" && <MaterialDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "adjustment" && <AdjustmentDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
+      {open?.kind === "bulkPaid" && <BulkPaidDialog rows={open.rows} monthKey={month} mode={open.mode} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "bulk" && <BulkSentDialog rows={open.rows} monthKey={month} label={open.label} onClose={() => setOpen(null)} onChanged={changed} />}
     </div>
   );
