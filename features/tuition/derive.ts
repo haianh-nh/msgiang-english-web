@@ -86,6 +86,12 @@ Ngân hàng Techcombank Hà Thành
 STK: 4246388338
 CTK: CAO HUONG GIANG`;
 
+/**
+ * Plain Vietnamese capitals. The old message used "mathematical bold" letters with separate
+ * combining accents, which many phones and Zalo draw with misplaced accents or boxes.
+ */
+export const TOTAL_LABEL = "TỔNG CẦN ĐÓNG";
+
 /** Message sent to parents; same wording as the old app. */
 export function messageText(r: BillingRow, monthKey: string) {
   const lines: string[] = [];
@@ -103,7 +109,7 @@ export function messageText(r: BillingRow, monthKey: string) {
 Trung tâm Ms.Giang English gửi thông tin học phí ${monthLabel(monthKey).toLowerCase()} của bé:
 - Lớp: ${r.className}
 - Số buổi dự kiến trong tháng: ${r.plannedSessions || 0} buổi
-${details}𝗧𝗢̂̉𝗡𝗚 𝗖𝗔̂̀𝗡 Đ𝗢́𝗡𝗚: ${money(r.amount)}
+${details}${TOTAL_LABEL}: ${money(r.amount)}
 
 Phụ huynh vui lòng kiểm tra và thanh toán đúng hạn. Xin cảm ơn!
 

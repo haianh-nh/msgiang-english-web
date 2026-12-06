@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { Dialog, Field, dangerClass, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiPatch, apiPost } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import { adjustmentText, messageText, money, monthLabel, type BillingRow } from "./derive";
+import { adjustmentText, messageText, money, monthLabel, TOTAL_LABEL, type BillingRow } from "./derive";
 import s from "./tuition.module.css";
 
 async function copy(text: string) {
@@ -35,7 +35,11 @@ export function MessageDialog({ row, monthKey, onClose, onChanged }: { row: Bill
         {!row.sent && <Button variant="ghost" type="button" disabled={act.busy} onClick={() => mark("sent", `Đã đánh dấu đã gửi học phí cho ${row.studentName}.`)}>Đánh dấu đã gửi</Button>}
         {!row.paid && row.amount > 0 && <Button type="button" disabled={act.busy} onClick={() => mark("paid", `${row.studentName}: đã nộp học phí.`)}>Đã nộp</Button>}
       </>}>
-      <pre className={s.message}>{text}</pre>
+      <pre className={s.message}>
+        {text.split("\n").map((line, i) => (
+          <span key={i} className={line.startsWith(TOTAL_LABEL) ? s.messageTotal : undefined}>{line}{"\n"}</span>
+        ))}
+      </pre>
       <p className={s.muted}>Copy nội dung rồi gửi qua Zalo/Messenger. “Đánh dấu đã gửi” chỉ ghi lại trạng thái, không tự gửi tin.</p>
     </Dialog>
   );

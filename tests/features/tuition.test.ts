@@ -42,7 +42,10 @@ describe("tuition derive", () => {
     expect(text).toContain("thông tin học phí tháng 12/2026 của bé");
     expect(text).toContain("- Công nợ cũ chưa nộp: 630.000đ (Tháng 11/2026: 630.000đ)");
     expect(text).toContain("- Khấu trừ từ tháng trước: 70.000đ");
-    expect(text).toContain("𝗧𝗢̂̉𝗡𝗚 𝗖𝗔̂̀𝗡 Đ𝗢́𝗡𝗚: 1.190.000đ");
+    expect(text).toContain("TỔNG CẦN ĐÓNG: 1.190.000đ");
+    // Only ordinary, precomposed Vietnamese letters: no "mathematical" letters, no loose combining accents.
+    expect(/[\u{1D400}-\u{1D7FF}]/u.test(text)).toBe(false);
+    expect(text).toBe(text.normalize("NFC"));
     expect(messageText(rows[1], "2026-12")).toContain("- Tiền học liệu: 120.000đ (Sách)");
     expect(money(1234567.6)).toBe("1.234.568đ");
   });
