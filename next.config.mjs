@@ -3,6 +3,12 @@ const nextConfig = {
   experimental: {
     cpus: 2
   },
+  async redirects() {
+    return [
+      { source: "/app", destination: "/", permanent: false },
+      { source: "/dashboard", destination: "/", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {
