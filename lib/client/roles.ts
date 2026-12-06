@@ -15,17 +15,17 @@ export type RouteKey =
   | "overview" | "classes" | "schedule" | "homework" | "evaluation"
   | "teachers" | "tuition" | "makeup" | "settings";
 
-type RouteInfo = { href: string; label: string; icon: string; labelFor: (u: SessionUser) => string };
+type RouteInfo = { href: string; label: string; short: string; icon: string; labelFor: (u: SessionUser) => string };
 
-const route = (href: string, label: string, icon: string, labelFor?: (u: SessionUser) => string): RouteInfo =>
-  ({ href, label, icon, labelFor: labelFor ?? (() => label) });
+const route = (href: string, label: string, icon: string, labelFor?: (u: SessionUser) => string, short?: string): RouteInfo =>
+  ({ href, label, short: short ?? label, icon, labelFor: labelFor ?? (() => label) });
 
 export const ROUTES: Record<RouteKey, RouteInfo> = {
   overview: route("/", "Tổng quan", "🏠"),
   classes: route("/lop-hoc", "Lớp học", "🏫"),
   schedule: route("/lich-day", "Lịch dạy", "📅"),
-  homework: route("/thu-vien", "Thư viện bài tập", "📚"),
-  evaluation: route("/danh-gia", "Đánh giá HS", "📊"),
+  homework: route("/thu-vien", "Thư viện bài tập", "📚", undefined, "Thư viện"),
+  evaluation: route("/danh-gia", "Đánh giá HS", "📊", undefined, "Đánh giá"),
   teachers: route("/giao-vien", "Giáo viên", "👩‍🏫"),
   tuition: route("/hoc-phi", "Học phí", "💰"),
   makeup: route("/hoc-bu", "Học bù", "🔁"),

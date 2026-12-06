@@ -19,7 +19,7 @@ function NavLink({ k, user, active, compact, onClick }: { k: RouteKey; user: Ses
       onClick={onClick}
     >
       <span className={s.navIcon} aria-hidden>{r.icon}</span>
-      <span className={s.navLabel}>{r.labelFor(user)}</span>
+      <span className={s.navLabel}>{compact && r.short !== r.label ? r.short : r.labelFor(user)}</span>
     </Link>
   );
 }
