@@ -58,6 +58,9 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const open = sessions.find((x) => x.key === openKey) || null;
   const lastDay = days[6].date;
 
+  // Tutoring / makeup sessions get their students from makeup plans, so count the real roster.
+  const rosterSize = (x: WeekSession) => (x.kind === "regular" ? x.studentCount : buildRoster(x, classes, schedule).length);
+
   const card = (x: WeekSession) => {
     const st = statusOf(x);
     const body = (
@@ -67,7 +70,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
         {x.teacher && <span className={s.cardMeta}>{x.teacher}</span>}
         <span className={s.cardFoot}>
           <span className={s.pill} data-status={st.key}>{st.label}</span>
-          {x.cancelled ? <span className={s.cardMeta}>{x.cancelReason}</span> : <span className={s.cardMeta}>{x.studentCount} HS</span>}
+          {x.cancelled ? <span className={s.cardMeta}>{x.cancelReason}</span> : <span className={s.cardMeta}>{rosterSize(x)} HS</span>}
         </span>
       </>
     );
