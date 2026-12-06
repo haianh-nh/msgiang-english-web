@@ -14,7 +14,7 @@ export type ClassLike = {
   status?: string;
   startDate?: string;
   endDate?: string;
-  students?: { id: string }[];
+  students?: { id: string; name?: string }[];
 };
 
 // Same order as the old DAY_ALIASES table.

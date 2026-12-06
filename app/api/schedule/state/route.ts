@@ -91,6 +91,26 @@ function buildClassSnapshots(classes: any[] = [], teachers: any[] = [], students
 }
 
 // V20B.13: schedule/state is the single source for cancellations, assigned class makeup, and student makeup plans.
+// Names of students placed into this week's sessions as makeup. A teacher's
+// /api/classes only contains their own classes, so without this the attendance
+// roster cannot name a makeup student who comes from another class.
+async function makeupStudentsFor(supabase: ReturnType<typeof supabaseAdmin>, plans: any[]) {
+  const ids = Array.from(new Set((plans || []).map((p: any) => String(p?.studentId || p?.student_id || "")).filter(Boolean)));
+  const out: Record<string, { id: string; name: string; classId: string; className: string }> = {};
+  if (!ids.length) return out;
+  const { data: students, error } = await supabase.from("official_students").select("id,name,class_id").in("id", ids);
+  if (error || !students?.length) return out;
+  const classIds = Array.from(new Set(students.map((s: any) => String(s.class_id || "")).filter(Boolean)));
+  const { data: classes } = classIds.length
+    ? await supabase.from("official_classes").select("id,name").in("id", classIds)
+    : { data: [] as any[] };
+  const className = new Map((classes || []).map((c: any) => [String(c.id), String(c.name || "")]));
+  for (const st of students as any[]) {
+    out[String(st.id)] = { id: String(st.id), name: st.name || "", classId: String(st.class_id || ""), className: className.get(String(st.class_id || "")) || "" };
+  }
+  return out;
+}
+
 async function legacyGET(req: NextRequest) {
   const started = performance.now();
   const { user, response } = await requireUser();
@@ -282,8 +302,10 @@ async function legacyGET(req: NextRequest) {
     cancelledAt: r.cancelled_at,
   }));
 
+  const makeupStudents = await makeupStudentsFor(supabase, makeupPlans);
   const res = NextResponse.json({
     ok: true,
+    makeupStudents,
     start: start || null,
     end: end || null,
     currentTeacherId: Array.from(currentTeacherIds)[0] || null,
@@ -427,6 +449,7 @@ export async function GET(req: NextRequest) {
     attendanceBundled: true,
     mode: "rpc-week",
     meta: data.meta || {},
+    makeupStudents: await makeupStudentsFor(supabase, data.makeupPlans || []),
   };
   const transformFinished = performance.now();
 
