@@ -7,7 +7,7 @@ import { EVALUATION_CLIENT_SELECT } from "@/lib/db-selects";
 const SCORE_KEYS = ["Listening", "Speaking", "Reading", "Writing", "Vocabulary", "Participation", "Homework"];
 
 function currentMonthKey() {
-  return new Date().toISOString().slice(0, 7);
+  return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7); // Vietnam month
 }
 
 function normalizeMonthKey(v: any) {
@@ -127,6 +127,10 @@ export async function POST(req: NextRequest) {
   const status = String(body.status || "draft") === "published" ? "published" : "draft";
 
   if (!studentId) return NextResponse.json({ error: "Thiếu học sinh" }, { status: 400 });
+  // The old row button "Gửi" published an evaluation nobody had written (all 3/5, no comments).
+  if (status === "published" && !sanitizeText(body.comment)) {
+    return NextResponse.json({ error: "Viết nhận xét tổng quan trước khi gửi phụ huynh." }, { status: 400 });
+  }
 
   const supabase = supabaseAdmin();
 

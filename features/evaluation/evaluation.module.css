@@ -1,0 +1,56 @@
+.page { display: grid; gap: var(--space-4); }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
+.head h1 { margin: 0; font-size: clamp(22px, 3vw, 28px); }
+.sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.monthNav { display: flex; gap: 6px; align-items: center; }
+.monthNav input, .search { min-height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 16px; background: #fff; }
+.monthNav input { font-weight: 700; }
+.search { max-width: 420px; width: 100%; }
+.flash { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--green-soft); color: var(--green); font-weight: 700; }
+
+.group { background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); overflow: hidden; }
+.groupHead { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: 12px var(--space-4); border: 0; background: none; cursor: pointer; font: inherit; color: var(--text); text-align: left; }
+.groupTitle { display: grid; gap: 2px; font-weight: 800; font-size: 17px; }
+.groupTitle small { font-weight: 600; font-size: 13px; color: var(--muted); }
+.groupStats { display: flex; flex-wrap: wrap; gap: 6px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: minmax(160px, 1fr) 120px 80px auto; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line-soft); }
+.who { display: grid; min-width: 0; }
+.who small { color: var(--muted); font-size: 12px; }
+.score { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.score[data-level="high"] { color: var(--green); }
+.score[data-level="mid"] { color: var(--amber); }
+.score[data-level="low"] { color: #be123c; }
+.actions { display: flex; gap: 6px; justify-content: flex-end; }
+.tag { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; width: fit-content; }
+.tag[data-tone="green"] { background: var(--green-soft); color: var(--green); }
+.tag[data-tone="amber"] { background: var(--amber-soft); color: var(--amber); }
+.tag[data-tone="blue"] { background: var(--blue-soft); color: var(--blue); }
+.tag[data-tone="muted"] { background: #eef0f3; color: #6b7280; }
+
+.editor { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1.2fr); gap: var(--space-4); }
+.scorePanel, .texts { display: grid; gap: 8px; align-content: start; }
+.chart { display: flex; justify-content: space-between; gap: 6px; height: 150px; align-items: flex-end; }
+.bar { display: grid; justify-items: center; gap: 2px; flex: 1; height: 100%; grid-template-rows: 1fr auto auto; }
+.track { width: 100%; max-width: 32px; height: 100%; background: #fce7ef; border-radius: 16px; display: flex; align-items: flex-end; overflow: hidden; }
+.track span { display: block; width: 100%; background: var(--red); border-radius: 16px; transition: height .15s ease; }
+.bar b { font-size: 13px; color: var(--red); }
+.bar small { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.1; }
+.avg { margin: 0; text-align: center; color: var(--muted); }
+.avg b { color: var(--red); }
+.scoreRow { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.scoreRow > span:first-child { font-weight: 700; font-size: 14px; }
+.scoreBtns { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.scoreBtns button { width: 38px; height: 36px; border: 0; background: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.scoreBtns button + button { border-left: 1px solid var(--line); }
+.scoreBtns button[aria-checked="true"] { background: var(--red); color: #fff; }
+.hint { margin: 0; color: var(--muted); font-size: 13px; }
+.texts textarea { resize: vertical; min-height: 76px; }
+.preview { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line-soft); }
+.download { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--red); color: #fff; font-weight: 800; }
+
+@media (max-width: 760px) {
+  .editor { grid-template-columns: 1fr; }
+  .row { grid-template-columns: 1fr auto; }
+  .actions { grid-column: 1 / -1; justify-content: flex-start; }
+}

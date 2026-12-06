@@ -47,12 +47,15 @@ export function AttendanceDialog({ session, roster, record, user, nowMs, capacit
   const editable = canEditAttendance(user, session, record, forceEdit, nowMs);
   const canReopen = !!record?.saved && !editable && canReopenAttendance(user, session, nowMs);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Focus once on open; re-running on every render moved focus to "×" while typing.
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && onCloseRef.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   const setRow = (rowKey: string, patch: DraftRow) => setDraft((d) => ({ ...d, [rowKey]: { ...d[rowKey], ...patch } }));
 

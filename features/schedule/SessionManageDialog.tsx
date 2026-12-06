@@ -46,12 +46,15 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
   if (!slots.includes(form.slot)) slots.unshift(form.slot);
   const activeTeachers = teachers.filter((t) => t.status !== "inactive" || t.id === form.teacherId);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Focus once on open; re-running on every render moved focus to "×" while typing.
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && onCloseRef.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   async function run(action: () => Promise<unknown>, message: string) {
     if (busyRef.current) return;

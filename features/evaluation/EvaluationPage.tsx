@@ -1,0 +1,199 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import useSWR from "swr";
+import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { Dialog, Field, dangerClass, noticeClass } from "@/components/ui/Dialog";
+import { apiPost, swrFetcher } from "@/lib/client/api";
+import { useAction } from "@/lib/client/use-action";
+import { matches } from "@/features/makeup/derive";
+import { scheduleLabel, type ClassRow } from "@/features/classes/derive";
+import { monthLabel } from "@/features/tuition/derive";
+import { average, blankEvaluation, canPublish, classesForMonth, classStats, fullScores, SKILLS, TEXT_FIELDS, type Evaluation, type SkillKey } from "./derive";
+import { drawEvaluationImage } from "./image";
+import s from "./evaluation.module.css";
+
+const addMonth = (m: string, n: number) => {
+  const [y, mo] = m.split("-").map(Number);
+  const d = new Date(Date.UTC(y, mo - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+
+type Target = { studentId: string; studentName: string; cls: ClassRow };
+
+export function EvaluationPage({ today }: { today: string }) {
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [openClass, setOpenClass] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<Target | null>(null);
+  const [imageOf, setImageOf] = useState<Target | null>(null);
+  const [flash, setFlash] = useState("");
+
+  const classesQ = useSWR<{ classes: ClassRow[] }>("/api/classes", swrFetcher as any);
+  const evalQ = useSWR<{ items: Evaluation[] }>(`/api/evaluations?month=${month}`, swrFetcher as any, { keepPreviousData: true });
+  const byStudent = useMemo(() => new Map((evalQ.data?.items || []).filter((e) => e.monthKey === month).map((e) => [e.studentId, e])), [evalQ.data, month]);
+  const classes = classesForMonth(classesQ.data?.classes || [], month);
+  const ready = !!classesQ.data && !!evalQ.data;
+  const current = openClass ?? classes[0]?.id ?? null;
+  const searching = q.trim().length > 0;
+
+  const row = (cls: ClassRow, st: { id: string; name: string }) => {
+    const ev = byStudent.get(st.id);
+    const target = { studentId: st.id, studentName: st.name, cls };
+    return (
+      <li key={st.id} className={s.row} aria-label={st.name}>
+        <div className={s.who}>
+          <b>{st.name}</b>
+          {searching && <small>{cls.name}</small>}
+        </div>
+        <span className={s.score} data-level={ev ? (average(ev.scores) >= 4 ? "high" : average(ev.scores) >= 3 ? "mid" : "low") : undefined}>
+          {ev ? `${average(ev.scores).toFixed(1)}/5` : "Chưa đánh giá"}
+        </span>
+        <span className={s.tag} data-tone={ev?.status === "published" ? "green" : ev ? "amber" : "muted"}>
+          {ev?.status === "published" ? "Đã gửi" : ev ? "Nháp" : "—"}
+        </span>
+        <span className={s.actions}>
+          {ev && <Button variant="ghost" size="sm" type="button" onClick={() => setImageOf(target)}>Tạo ảnh</Button>}
+          <Button size="sm" type="button" onClick={() => setEditing(target)}>{ev ? "Sửa" : "Đánh giá"}</Button>
+        </span>
+      </li>
+    );
+  };
+
+  return (
+    <div className={s.page}>
+      <header className={s.head}>
+        <div>
+          <h1>Đánh giá học sinh</h1>
+          <p className={s.sub}>Chấm 7 kỹ năng theo thang 1–5 và viết nhận xét hằng tháng; tạo ảnh để gửi phụ huynh.</p>
+        </div>
+        <div className={s.monthNav}>
+          <Button variant="ghost" size="sm" type="button" onClick={() => setMonth(addMonth(month, -1))} aria-label="Tháng trước">‹</Button>
+          <input type="month" aria-label="Tháng" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          <Button variant="ghost" size="sm" type="button" onClick={() => setMonth(addMonth(month, 1))} aria-label="Tháng sau">›</Button>
+        </div>
+      </header>
+
+      {flash && <p className={s.flash} role="status">{flash}</p>}
+      <input className={s.search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm học sinh…" aria-label="Tìm học sinh" />
+
+      {classesQ.error || evalQ.error ? (
+        <ErrorState message={"Không tải được đánh giá: " + ((classesQ.error || evalQ.error) as Error).message} onRetry={() => { classesQ.mutate(); evalQ.mutate(); }} />
+      ) : !ready ? <Skeleton lines={6} /> : classes.length === 0 ? <EmptyState text={`Không có lớp nào trong ${monthLabel(month).toLowerCase()}.`} /> : searching ? (
+        <section className={s.group} aria-label="Kết quả tìm">
+          <ul className={s.list}>
+            {classes.flatMap((c) => (c.students || []).filter((st) => matches(q, st.name)).map((st) => row(c, st)))}
+          </ul>
+        </section>
+      ) : classes.map((c) => {
+        const st = classStats(c.students || [], byStudent);
+        const open = current === c.id;
+        return (
+          <section key={c.id} className={s.group} aria-label={c.name}>
+            <button type="button" className={s.groupHead} aria-expanded={open} onClick={() => setOpenClass(open ? "" : c.id)}>
+              <span className={s.groupTitle}>{open ? "▾" : "▸"} {c.name}<small>{c.teacher || "Chưa phân công"} · {scheduleLabel(c.time)}</small></span>
+              <span className={s.groupStats}>
+                <span className={s.tag} data-tone="muted">Đã đánh giá {st.evaluated}/{st.total}</span>
+                <span className={s.tag} data-tone="green">Đã gửi {st.published}</span>
+                {st.evaluated > 0 && <span className={s.tag} data-tone="blue">TB {st.avg.toFixed(1)}/5</span>}
+              </span>
+            </button>
+            {open && <ul className={s.list}>{[...(c.students || [])].sort((a, b) => a.name.localeCompare(b.name, "vi")).map((stu) => row(c, stu))}</ul>}
+          </section>
+        );
+      })}
+
+      {editing && (
+        <EvaluationDialog key={editing.studentId + month} target={editing} month={month} existing={byStudent.get(editing.studentId)}
+          onClose={() => setEditing(null)}
+          onSaved={(msg) => { setEditing(null); setFlash(msg); evalQ.mutate(); }} />
+      )}
+      {imageOf && byStudent.get(imageOf.studentId) && (
+        <ImageDialog target={imageOf} month={month} ev={byStudent.get(imageOf.studentId)!} onClose={() => setImageOf(null)} />
+      )}
+    </div>
+  );
+}
+
+function EvaluationDialog({ target, month, existing, onClose, onSaved }: { target: Target; month: string; existing?: Evaluation; onClose: () => void; onSaved: (m: string) => void }) {
+  const start = existing ? { ...existing, scores: fullScores(existing.scores) } : blankEvaluation(target.studentId, month, target.cls.id);
+  const [ev, setEv] = useState<Evaluation>(start);
+  const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const act = useAction();
+  const scores = fullScores(ev.scores);
+
+  const setScore = (k: SkillKey, n: number) => { setEv({ ...ev, scores: { ...scores, [k]: n } }); setDirty(true); };
+  const setText = (k: (typeof TEXT_FIELDS)[number][0], v: string) => { setEv({ ...ev, [k]: v }); setDirty(true); };
+  const close = () => (dirty && !confirmClose ? setConfirmClose(true) : onClose());
+
+  async function save(status: "draft" | "published") {
+    if (status === "published" && !canPublish(ev)) return act.setError("Viết nhận xét tổng quan trước khi gửi phụ huynh.");
+    const ok = await act.run(() => apiPost("/api/evaluations", {
+      studentId: target.studentId, monthKey: month, status, scores,
+      comment: ev.comment.trim(), strengths: ev.strengths.trim(), improvements: ev.improvements.trim(), suggestion: ev.suggestion.trim(),
+    }), "Không lưu được đánh giá.");
+    if (ok) onSaved(status === "published" ? `Đã đánh dấu gửi đánh giá của ${target.studentName}.` : `Đã lưu nháp đánh giá của ${target.studentName}.`);
+  }
+
+  return (
+    <Dialog title={`Đánh giá ${target.studentName}`} subtitle={`${target.cls.name} · ${monthLabel(month)} · ${existing?.status === "published" ? "Đã gửi" : existing ? "Nháp" : "Chưa đánh giá"}`}
+      onClose={close} busy={act.busy} error={act.error} size="lg"
+      footer={<>
+        <Button variant="ghost" type="button" onClick={close} disabled={act.busy}>{confirmClose ? "Bỏ thay đổi" : "Đóng"}</Button>
+        <Button variant="ghost" type="button" onClick={() => save("draft")} disabled={act.busy}>Lưu nháp</Button>
+        <Button type="button" onClick={() => save("published")} disabled={act.busy}>{act.busy ? "Đang lưu…" : "Lưu và đánh dấu đã gửi"}</Button>
+      </>}>
+      {confirmClose && <p className={noticeClass}>Có thay đổi chưa lưu. Bấm “Bỏ thay đổi” để đóng mà không lưu.</p>}
+      {existing?.status === "published" && dirty && <p className={noticeClass}>Đánh giá này đã gửi. Lưu nháp sẽ chuyển về trạng thái Nháp.</p>}
+      <div className={s.editor}>
+        <div className={s.scorePanel}>
+          <div className={s.chart} aria-hidden>
+            {SKILLS.map(([k, label]) => (
+              <div key={k} className={s.bar}>
+                <span className={s.track}><span style={{ height: `${(scores[k] / 5) * 100}%` }} /></span>
+                <b>{scores[k]}</b><small>{label}</small>
+              </div>
+            ))}
+          </div>
+          <p className={s.avg}>Trung bình <b>{average(scores).toFixed(1)}/5</b></p>
+          {SKILLS.map(([k, label]) => (
+            <div key={k} className={s.scoreRow} role="radiogroup" aria-label={label}>
+              <span>{label}</span>
+              <span className={s.scoreBtns}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" role="radio" aria-checked={scores[k] === n} aria-label={`${label} ${n}`} onClick={() => setScore(k, n)}>{n}</button>
+                ))}
+              </span>
+            </div>
+          ))}
+          <p className={s.hint}>1: cần hỗ trợ thêm · 5: rất tốt</p>
+        </div>
+        <div className={s.texts}>
+          {TEXT_FIELDS.map(([k, label]) => (
+            <Field key={k} label={k === "comment" ? `${label} (bắt buộc khi gửi)` : label}>
+              <textarea rows={3} maxLength={1200} value={ev[k]} onChange={(e) => setText(k, e.target.value)} />
+            </Field>
+          ))}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function ImageDialog({ target, month, ev, onClose }: { target: Target; month: string; ev: Evaluation; onClose: () => void }) {
+  const [url] = useState(() => {
+    try { return drawEvaluationImage(ev, target.studentName, target.cls.name, monthLabel(month)); } catch { return ""; }
+  });
+  const fileName = `danh-gia-${target.studentName.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").replace(/[^\w]+/g, "-")}-${month}.png`;
+  return (
+    <Dialog title={`Ảnh đánh giá · ${target.studentName}`} subtitle={monthLabel(month)} onClose={onClose} size="lg"
+      footer={<>
+        <Button variant="ghost" type="button" onClick={onClose}>Đóng</Button>
+        {url && <a className={s.download} href={url} download={fileName}>Tải ảnh PNG</a>}
+      </>}>
+      {url ? <img className={s.preview} src={url} alt={`Ảnh đánh giá ${target.studentName}`} /> : <p className={dangerClass}>Trình duyệt không tạo được ảnh.</p>}
+      <p className={s.hint}>Tải ảnh về rồi gửi phụ huynh qua Zalo. Nhận xét quá dài sẽ được rút gọn bằng “…” trên ảnh.</p>
+    </Dialog>
+  );
+}

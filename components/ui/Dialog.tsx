@@ -21,12 +21,16 @@ export function Dialog({ title, subtitle, onClose, busy, size = "md", error, foo
   const closeRef = useRef<HTMLButtonElement>(null);
   const busyRef = useRef(busy);
   busyRef.current = busy;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Focus once when the dialog opens. Re-running this on every render (onClose is often a new
+  // function) moved focus to the close button while typing, and the next space key closed the dialog.
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && onCloseRef.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
   return (
     <div className={s.backdrop} onClick={() => !busy && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby={id} className={s.dialog} data-size={size} onClick={(e) => e.stopPropagation()}>
