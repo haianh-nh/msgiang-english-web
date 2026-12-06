@@ -6,11 +6,11 @@ import useSWR from "swr";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { apiPost, ApiError, swrFetcher } from "@/lib/client/api";
 import { arrearsText, billingRows, filterRows, groupByClass, money, monthLabel, totals, type BillingRow, type StatusFilter, type TuitionState } from "./derive";
-import { AdjustmentDialog, BulkPaidDialog, BulkSentDialog, MaterialDialog, MessageDialog } from "./TuitionDialogs";
+import { AdjustmentDialog, BulkPaidDialog, BulkSentDialog, MaterialDialog, MessageDialog, PayDialog } from "./TuitionDialogs";
 import s from "./tuition.module.css";
 
 type Open =
-  | { kind: "message" | "material" | "adjustment"; row: BillingRow }
+  | { kind: "message" | "material" | "adjustment" | "pay"; row: BillingRow }
   | { kind: "bulk"; rows: BillingRow[]; label: string }
   | { kind: "bulkPaid"; rows: BillingRow[]; mode: "paid" | "unpaid" }
   | null;
@@ -38,9 +38,9 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
   const rows = filterRows(all, q, status);
   const groups = groupByClass(rows);
   const t = totals(rows);
-  const unsent = rows.filter((r) => !r.sent && r.amount > 0);
-  // "Đã nộp tất cả" turns into "Hủy nộp tất cả" once everyone with something to pay has paid.
-  const payable = rows.filter((r) => r.amount > 0 || r.paid);
+  const unsent = rows.filter((r) => !r.sent && r.currentAmount > 0);
+  // "Đã nộp tất cả" turns into "Hủy nộp tất cả" once everyone with tuition this month has paid.
+  const payable = rows.filter((r) => r.currentAmount > 0 || r.paid);
   const unpaidRows = payable.filter((r) => !r.paid);
   const allPaid = payable.length > 0 && unpaidRows.length === 0;
   const ready = !!stateQ.data && !!classesQ.data && stateQ.data.monthKey === month;
@@ -49,6 +49,8 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
 
   async function setPaid(r: BillingRow, paid: boolean) {
     if (!paid && confirmUnpaid !== r.studentId) return setConfirmUnpaid(r.studentId);
+    // With old debt, ask whether the debt was paid too (the row total is this month only).
+    if (paid && r.previousDebt > 0) return setOpen({ kind: "pay", row: r });
     if (busyRow) return;
     setBusyRow(r.studentId);
     setRowError("");
@@ -56,7 +58,7 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
       await apiPost("/api/tuition/status", { studentId: r.studentId, monthKey: month, action: paid ? "paid" : "unpaid" });
       setConfirmUnpaid("");
       setFlash(paid
-        ? `${r.studentName}: đã nộp học phí${r.arrearsMonths?.length ? " (kèm nợ cũ)" : ""}.`
+        ? `${r.studentName}: đã nộp học phí ${monthLabel(month).toLowerCase()}.`
         : `${r.studentName}: đã bỏ trạng thái đã nộp ${monthLabel(month).toLowerCase()}.`);
       await stateQ.mutate();
     } catch (e) {
@@ -96,10 +98,10 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
       ) : (
         <>
           <div className={s.stats}>
-            <div className={s.stat}><span>Tổng phải thu</span><strong>{money(t.total)}</strong><small>{rows.length} học sinh</small></div>
+            <div className={s.stat}><span>Học phí {monthLabel(month).toLowerCase()}</span><strong>{money(t.total)}</strong><small>{rows.length} học sinh · phát sinh +{money(t.adjustment)} · khấu trừ −{money(t.credit)}</small></div>
             <div className={s.stat} data-tone="green"><span>Đã nộp</span><strong>{money(t.paidTotal)}</strong><small>{t.paidCount}/{rows.length} học sinh</small></div>
-            <div className={s.stat} data-tone="red"><span>Còn phải thu</span><strong>{money(t.total - t.paidTotal)}</strong><small>gồm nợ cũ {money(t.debt)}</small></div>
-            <div className={s.stat} data-tone="blue"><span>Phát sinh / Khấu trừ</span><strong>+{money(t.adjustment)}</strong><small>−{money(t.credit)} khấu trừ</small></div>
+            <div className={s.stat} data-tone="red"><span>Còn phải thu tháng này</span><strong>{money(t.total - t.paidTotal)}</strong><small>chưa gồm nợ cũ</small></div>
+            <div className={s.stat} data-tone="amber"><span>Nợ cũ</span><strong>{money(t.debt)}</strong><small>{rows.filter((r) => r.previousDebt > 0).length} học sinh còn nợ các tháng trước</small></div>
           </div>
 
           <div className={s.toolbar}>
@@ -130,13 +132,13 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
 
           {groups.length === 0 ? <EmptyState text="Không có học sinh phù hợp bộ lọc." /> : groups.map((g) => {
             const isClosed = closed.has(g.classId);
-            const groupUnsent = g.items.filter((r) => !r.sent && r.amount > 0);
+            const groupUnsent = g.items.filter((r) => !r.sent && r.currentAmount > 0);
             return (
               <section key={g.classId} className={s.group} aria-label={g.className}>
                 <div className={s.groupHead}>
                   <button type="button" className={s.groupToggle} aria-expanded={!isClosed} onClick={() => toggle(g.classId)}>
                     <span>{isClosed ? "▸" : "▾"} {g.className}</span>
-                    <small>{g.items.length} học sinh · {money(g.total)} · đã đóng {g.paid}/{g.items.length} · đã gửi {g.sent}/{g.items.length}</small>
+                    <small>{g.items.length} học sinh · {money(g.total)}{g.debt ? ` · nợ cũ ${money(g.debt)}` : ""} · đã đóng {g.paid}/{g.items.length} · đã gửi {g.sent}/{g.items.length}</small>
                   </button>
                   {groupUnsent.length > 0 && (
                     <Button variant="ghost" size="sm" type="button" onClick={() => setOpen({ kind: "bulk", rows: groupUnsent, label: `Lớp ${g.className}` })}>Gửi lớp này</Button>
@@ -164,9 +166,9 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
                           </td>
                           <td data-label="Nợ cũ">{r.previousDebt ? <><b className={s.debt}>{money(r.previousDebt)}</b><small>{arrearsText(r)}</small></> : "0đ"}</td>
                           <td data-label="Khấu trừ">{r.creditAmount ? `−${money(r.creditAmount)}` : "0đ"}</td>
-                          <td data-label="Tổng"><b>{money(r.amount)}</b></td>
+                          <td data-label="Tổng"><b>{money(r.currentAmount)}</b></td>
                           <td data-label="Trạng thái">
-                            {r.billingEligible === false && !r.amount
+                            {r.billingEligible === false && !r.currentAmount && !r.previousDebt
                               ? <span className={s.tag} data-tone="muted">Từ {monthLabel(r.regularStartMonth || "")}</span>
                               : <>
                                   <span className={s.tag} data-tone={r.paid ? "green" : "red"}>{r.paid ? "Đã đóng" : "Chưa đóng"}</span>
@@ -196,7 +198,8 @@ export function TuitionPage({ today, initialMonth }: { today: string; initialMon
         </>
       )}
 
-      {open?.kind === "message" && <MessageDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
+      {open?.kind === "message" && <MessageDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} onPay={() => (open.row.previousDebt > 0 ? setOpen({ kind: "pay", row: open.row }) : (setOpen(null), setPaid(open.row, true)))} />}
+      {open?.kind === "pay" && <PayDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "material" && <MaterialDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "adjustment" && <AdjustmentDialog row={open.row} monthKey={month} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "bulkPaid" && <BulkPaidDialog rows={open.rows} monthKey={month} mode={open.mode} onClose={() => setOpen(null)} onChanged={changed} />}

@@ -33,16 +33,17 @@ describe("tuition derive", () => {
     expect(filterRows(rows, "", "unpaid").map((r) => r.studentName)).toEqual(["An"]); // 0đ rows are not "chưa đóng"
     expect(filterRows(rows, "", "unsent").map((r) => r.studentName)).toEqual(["Bình"]);
     expect(filterRows(rows, "me an", "all").map((r) => r.studentName)).toEqual(["An"]);
-    expect(totals(rows)).toMatchObject({ total: 1940000, paidTotal: 750000, paidCount: 1, credit: 70000, debt: 630000 });
-    expect(groupByClass(rows).map((g) => [g.className, g.items.length, g.total, g.paid, g.sent])).toEqual([["G3.1", 2, 1940000, 1, 1], ["G3.2", 1, 0, 0, 0]]);
+    // Totals are this month's tuition only (560k + 750k); old debt is reported apart.
+    expect(totals(rows)).toMatchObject({ total: 1310000, paidTotal: 750000, paidCount: 1, credit: 70000, debt: 630000 });
+    expect(groupByClass(rows).map((g) => [g.className, g.items.length, g.total, g.debt, g.paid, g.sent])).toEqual([["G3.1", 2, 1310000, 630000, 1, 1], ["G3.2", 1, 0, 0, 0, 0]]);
   });
   it("parent message keeps the old wording", () => {
     const text = messageText(rows[0], "2026-12");
     expect(text).toContain("Kính gửi phụ huynh bé An,");
     expect(text).toContain("thông tin học phí tháng 12/2026 của bé");
-    expect(text).toContain("- Công nợ cũ chưa nộp: 630.000đ (Tháng 11/2026: 630.000đ)");
     expect(text).toContain("- Khấu trừ từ tháng trước: 70.000đ");
-    expect(text).toContain("TỔNG CẦN ĐÓNG: 1.190.000đ");
+    expect(text).toContain("TỔNG CẦN ĐÓNG: 560.000đ"); // this month only
+    expect(text).toContain("TỔNG CẦN ĐÓNG: 560.000đ\n\nCông nợ cũ chưa nộp: 630.000đ (Tháng 11/2026: 630.000đ)");
     // Only ordinary, precomposed Vietnamese letters: no "mathematical" letters, no loose combining accents.
     expect(/[\u{1D400}-\u{1D7FF}]/u.test(text)).toBe(false);
     expect(text).toBe(text.normalize("NFC"));

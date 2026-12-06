@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { Dialog, Field, dangerClass, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiPatch, apiPost } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import { adjustmentText, messageText, money, monthLabel, TOTAL_LABEL, type BillingRow } from "./derive";
+import { adjustmentText, arrearsText, messageText, money, monthLabel, TOTAL_LABEL, type BillingRow } from "./derive";
 import s from "./tuition.module.css";
 
 async function copy(text: string) {
@@ -20,11 +20,11 @@ async function copy(text: string) {
   ta.remove();
 }
 
-export function MessageDialog({ row, monthKey, onClose, onChanged }: { row: BillingRow; monthKey: string; onClose: () => void; onChanged: (m: string) => void }) {
+export function MessageDialog({ row, monthKey, onClose, onChanged, onPay }: { row: BillingRow; monthKey: string; onClose: () => void; onChanged: (m: string) => void; onPay: () => void }) {
   const text = messageText(row, monthKey);
   const [copied, setCopied] = useState(false);
   const act = useAction();
-  const mark = (action: "sent" | "paid", msg: string) =>
+  const mark = (action: "sent", msg: string) =>
     act.run(() => apiPost("/api/tuition/status", { studentId: row.studentId, monthKey, action })).then((ok) => ok && onChanged(msg));
   return (
     <Dialog title="Học phí gửi phụ huynh" subtitle={`${row.studentName} · ${row.className} · ${monthLabel(monthKey)}`} onClose={onClose} busy={act.busy} error={act.error}
@@ -33,7 +33,7 @@ export function MessageDialog({ row, monthKey, onClose, onChanged }: { row: Bill
           {copied ? "Đã copy ✓" : "Copy nội dung"}
         </Button>
         {!row.sent && <Button variant="ghost" type="button" disabled={act.busy} onClick={() => mark("sent", `Đã đánh dấu đã gửi học phí cho ${row.studentName}.`)}>Đánh dấu đã gửi</Button>}
-        {!row.paid && row.amount > 0 && <Button type="button" disabled={act.busy} onClick={() => mark("paid", `${row.studentName}: đã nộp học phí.`)}>Đã nộp</Button>}
+        {!row.paid && row.amount > 0 && <Button type="button" disabled={act.busy} onClick={onPay}>Đã nộp</Button>}
       </>}>
       <pre className={s.message}>
         {text.split("\n").map((line, i) => (
@@ -128,12 +128,34 @@ export function BulkSentDialog({ rows, monthKey, label, onClose, onChanged }: { 
   );
 }
 
+/** "Đã nộp" for a student with old debt: this month only, or this month and the old months too. */
+export function PayDialog({ row, monthKey, onClose, onChanged }: { row: BillingRow; monthKey: string; onClose: () => void; onChanged: (m: string) => void }) {
+  const act = useAction();
+  const pay = (withDebt: boolean) =>
+    act.run(() => apiPost("/api/tuition/status", { studentId: row.studentId, monthKey, action: "paid", ...(withDebt ? {} : { monthKeys: [monthKey] }) }))
+      .then((ok) => ok && onChanged(withDebt
+        ? `${row.studentName}: đã nộp ${monthLabel(monthKey).toLowerCase()} và nợ cũ (${money(row.currentAmount + row.previousDebt)}).`
+        : `${row.studentName}: đã nộp ${monthLabel(monthKey).toLowerCase()} (${money(row.currentAmount)}). Nợ cũ vẫn giữ.`));
+  return (
+    <Dialog title={`Đã nộp · ${row.studentName}`} subtitle={monthLabel(monthKey)} onClose={onClose} busy={act.busy} error={act.error} size="sm"
+      footer={<>
+        {row.currentAmount > 0 && <Button variant="ghost" type="button" disabled={act.busy} onClick={() => pay(false)}>Chỉ tháng này ({money(row.currentAmount)})</Button>}
+        <Button type="button" disabled={act.busy} onClick={() => pay(true)}>Cả nợ cũ ({money(row.currentAmount + row.previousDebt)})</Button>
+      </>}>
+      <p className={noticeClass}>Em còn nợ cũ {money(row.previousDebt)} ({arrearsText(row)}). Phụ huynh đã nộp những khoản nào?</p>
+    </Dialog>
+  );
+}
+
 export function BulkPaidDialog({ rows, monthKey, mode, onClose, onChanged }: { rows: BillingRow[]; monthKey: string; mode: "paid" | "unpaid"; onClose: () => void; onChanged: (m: string) => void }) {
   const act = useAction();
-  const total = rows.reduce((sum, r) => sum + r.amount, 0);
-  const withDebt = rows.filter((r) => r.previousDebt > 0).length;
+  const [includeDebt, setIncludeDebt] = useState(false);
+  const debtors = rows.filter((r) => r.previousDebt > 0);
+  const total = rows.reduce((sum, r) => sum + r.currentAmount + (includeDebt ? r.previousDebt : 0), 0);
   async function submit() {
-    const ok = await act.run(() => apiPost("/api/tuition/status/bulk", { monthKey, action: mode, items: rows.map((r) => ({ studentId: r.studentId })) }));
+    const ok = await act.run(() => apiPost("/api/tuition/status/bulk", {
+      monthKey, action: mode, items: rows.map((r) => ({ studentId: r.studentId })), ...(mode === "paid" ? { includeArrears: includeDebt } : {}),
+    }));
     if (ok) onChanged(mode === "paid" ? `Đã đánh dấu đã nộp cho ${rows.length} học sinh.` : `Đã hủy trạng thái đã nộp của ${rows.length} học sinh.`);
   }
   return (
@@ -145,10 +167,17 @@ export function BulkPaidDialog({ rows, monthKey, mode, onClose, onChanged }: { r
         </Button>
       </>}>
       {mode === "paid" ? (
-        <p className={noticeClass}>
-          Đánh dấu <b>{rows.length}</b> học sinh chưa nộp trong danh sách đang hiển thị là đã nộp, tổng <b>{money(total)}</b>.
-          {withDebt > 0 && ` ${withDebt} em có nợ cũ: các tháng nợ cũng được tính là đã nộp.`}
-        </p>
+        <>
+          <p className={noticeClass}>
+            Đánh dấu <b>{rows.length}</b> học sinh chưa nộp trong danh sách đang hiển thị là đã nộp {monthLabel(monthKey).toLowerCase()}, tổng <b>{money(total)}</b>.
+          </p>
+          {debtors.length > 0 && (
+            <label className={s.checkLine}>
+              <input type="checkbox" checked={includeDebt} onChange={(e) => setIncludeDebt(e.target.checked)} />
+              <span>Tính cả nợ cũ là đã nộp ({debtors.length} em, {money(debtors.reduce((n, r) => n + r.previousDebt, 0))})</span>
+            </label>
+          )}
+        </>
       ) : (
         <p className={dangerClass}>
           Bỏ trạng thái đã nộp {monthLabel(monthKey).toLowerCase()} của <b>{rows.length}</b> học sinh trong danh sách đang hiển thị.

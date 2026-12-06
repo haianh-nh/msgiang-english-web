@@ -23,3 +23,11 @@ students deleted from the system and are not billed (same as before).
 - "Bỏ nộp" needs a second click. It reverts only the selected month (as before): older months settled together stay paid.
 - Ended classes with no billing this month no longer appear as 0đ rows.
 - Class order follows the Lớp học page (by grade, 1-1 classes last).
+
+## Changes requested by the school (06/12)
+- "Tổng" column, class totals, the month stats and the parent message's "TỔNG CẦN ĐÓNG" show this month's tuition only.
+  Old debt is shown only in "Nợ cũ" (and as a separate line after the total in the message).
+- "Đã nộp" for a student with old debt asks "Chỉ tháng này" or "Cả nợ cũ". "Đã nộp tất cả" settles this month only,
+  with a checkbox to include old debt (bulk API: includeArrears, default false).
+- Parent message: the total line uses plain Vietnamese letters (the old "mathematical bold" letters with loose accents
+  broke on many phones/Zalo).

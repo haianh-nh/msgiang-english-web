@@ -43,19 +43,24 @@ describe("TuitionPage", () => {
     mockApi();
     renderPage();
     const row = await screen.findByRole("row", { name: "An" });
-    expect(within(row).getByText("1.260.000đ")).toBeTruthy();
+    expect(within(row).getAllByText("630.000đ").length).toBe(3); // học phí, nợ cũ, tổng (this month only)
+    expect(within(row).queryByText("1.260.000đ")).toBeNull();
     expect(within(row).getByText("Tháng 11/2026: 630.000đ")).toBeTruthy();
-    expect(screen.getByText("2.100.000đ")).toBeTruthy(); // total
+    expect(screen.getByText("1.470.000đ")).toBeTruthy(); // month total without old debt
     expect(screen.getByText("1/2 học sinh")).toBeTruthy();
   });
 
-  it("Đã nộp sends only the student and month; the server decides which old months it settles", async () => {
+  it("Đã nộp for a student with old debt asks: this month only, or with the debt", async () => {
     const calls = mockApi();
     renderPage();
+    const u = userEvent.setup();
     const row = await screen.findByRole("row", { name: "An" });
-    await userEvent.setup().click(within(row).getByRole("button", { name: "Đã nộp" }));
-    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status")).toEqual([{ studentId: "s1", monthKey: "2026-12", action: "paid" }]));
-    expect(await screen.findByRole("status")).toBeTruthy();
+    await u.click(within(row).getByRole("button", { name: "Đã nộp" }));
+    await u.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Chỉ tháng này (630.000đ)" }));
+    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status")).toEqual([{ studentId: "s1", monthKey: "2026-12", action: "paid", monthKeys: ["2026-12"] }]));
+    await u.click(within(screen.getByRole("row", { name: "An" })).getByRole("button", { name: "Đã nộp" }));
+    await u.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cả nợ cũ (1.260.000đ)" }));
+    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status")[1]).toEqual({ studentId: "s1", monthKey: "2026-12", action: "paid" }));
   });
 
   it("Bỏ nộp needs a second click", async () => {
@@ -123,9 +128,11 @@ describe("TuitionPage", () => {
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: "Đã nộp tất cả (1)" }));
     let dlg = screen.getByRole("dialog");
-    expect(within(dlg).getByText(/1 em có nợ cũ/)).toBeTruthy();
+    expect(within(dlg).getByText("630.000đ")).toBeTruthy();
+    await u.click(within(dlg).getByRole("checkbox", { name: /Tính cả nợ cũ/ }));
+    expect(within(dlg).getByText("1.260.000đ")).toBeTruthy();
     await u.click(within(dlg).getByRole("button", { name: "Xác nhận đã nộp 1 học sinh" }));
-    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status/bulk")).toEqual([{ monthKey: "2026-12", action: "paid", items: [{ studentId: "s1" }] }]));
+    await vi.waitFor(() => expect(sent(calls, "/api/tuition/status/bulk")).toEqual([{ monthKey: "2026-12", action: "paid", items: [{ studentId: "s1" }], includeArrears: true }]));
     await u.click(await screen.findByRole("button", { name: "Hủy nộp tất cả" }));
     dlg = screen.getByRole("dialog");
     await u.click(within(dlg).getByRole("button", { name: "Xác nhận hủy nộp 2 học sinh" }));

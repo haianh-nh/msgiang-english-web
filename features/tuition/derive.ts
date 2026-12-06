@@ -49,16 +49,18 @@ export type StatusFilter = "all" | "paid" | "unpaid" | "unsent";
 export function filterRows(rows: BillingRow[], q: string, status: StatusFilter) {
   return rows.filter((r) =>
     matches(q, r.studentName, r.className, r.contact) &&
-    (status === "paid" ? r.paid : status === "unpaid" ? !r.paid && r.amount > 0 : status === "unsent" ? !r.sent && r.amount > 0 : true));
+    (status === "paid" ? r.paid : status === "unpaid" ? !r.paid && r.currentAmount > 0 : status === "unsent" ? !r.sent && r.currentAmount > 0 : true));
 }
 
 export function groupByClass(rows: BillingRow[]) {
-  const map = new Map<string, { classId: string; className: string; items: BillingRow[]; total: number; paid: number; sent: number }>();
+  // "total" is this month's tuition only; old debt is kept apart (column "Nợ cũ").
+  const map = new Map<string, { classId: string; className: string; items: BillingRow[]; total: number; debt: number; paid: number; sent: number }>();
   for (const r of rows) {
-    if (!map.has(r.classId)) map.set(r.classId, { classId: r.classId, className: r.className, items: [], total: 0, paid: 0, sent: 0 });
+    if (!map.has(r.classId)) map.set(r.classId, { classId: r.classId, className: r.className, items: [], total: 0, debt: 0, paid: 0, sent: 0 });
     const g = map.get(r.classId)!;
     g.items.push(r);
-    g.total += r.amount;
+    g.total += r.currentAmount;
+    g.debt += r.previousDebt;
     if (r.paid) g.paid++;
     if (r.sent) g.sent++;
   }
@@ -69,8 +71,9 @@ export function groupByClass(rows: BillingRow[]) {
 export function totals(rows: BillingRow[]) {
   const paidRows = rows.filter((r) => r.paid);
   return {
-    total: rows.reduce((s, r) => s + r.amount, 0),
-    paidTotal: paidRows.reduce((s, r) => s + r.amount, 0),
+    // Month totals exclude old debt, which is reported on its own.
+    total: rows.reduce((s, r) => s + r.currentAmount, 0),
+    paidTotal: paidRows.reduce((s, r) => s + r.currentAmount, 0),
     paidCount: paidRows.length,
     adjustment: rows.reduce((s, r) => s + r.adjustmentAmount, 0),
     credit: rows.reduce((s, r) => s + r.creditAmount, 0),
@@ -101,16 +104,17 @@ export function messageText(r: BillingRow, monthKey: string) {
   if (adj.length) lines.push(...adj);
   else if (r.adjustmentAmount > 0) lines.push(`- Học phí phát sinh: ${money(r.adjustmentAmount)}`);
   if (r.materialFee > 0) lines.push(`- Tiền học liệu: ${money(r.materialFee)}${r.materialNote ? ` (${r.materialNote})` : ""}`);
-  if (r.previousDebt > 0) lines.push(`- Công nợ cũ chưa nộp: ${money(r.previousDebt)} (${arrearsText(r)})`);
   if (r.creditAmount > 0) lines.push(`- Khấu trừ từ tháng trước: ${money(r.creditAmount)}`);
   const details = lines.length ? `${lines.join("\n")}\n` : "";
+  // The total is this month's tuition only; old debt is a separate line after it.
+  const debt = r.previousDebt > 0 ? `\nCông nợ cũ chưa nộp: ${money(r.previousDebt)} (${arrearsText(r)})\n` : "";
   return `Kính gửi phụ huynh bé ${r.studentName},
 
 Trung tâm Ms.Giang English gửi thông tin học phí ${monthLabel(monthKey).toLowerCase()} của bé:
 - Lớp: ${r.className}
 - Số buổi dự kiến trong tháng: ${r.plannedSessions || 0} buổi
-${details}${TOTAL_LABEL}: ${money(r.amount)}
-
+${details}${TOTAL_LABEL}: ${money(r.currentAmount)}
+${debt}
 Phụ huynh vui lòng kiểm tra và thanh toán đúng hạn. Xin cảm ơn!
 
 ${PAYMENT_INFO}

@@ -38,7 +38,8 @@ export async function POST(req: NextRequest) {
   const items = Array.from(unique.values());
   if (!items.length) return NextResponse.json({ error: "Không có học sinh hợp lệ" }, { status: 400 });
   if (action === "paid" || action === "unpaid") {
-    return bulkPaid(user, monthKey, action, items.map((i) => i.studentId));
+    // Old debt is settled only when asked; the screen's totals are this month only.
+    return bulkPaid(user, monthKey, action, items.map((i) => i.studentId), body.includeArrears === true);
   }
   if (action === "sent") {
     // Snapshots come from the server's own calculation, not from the browser.
@@ -115,10 +116,11 @@ export async function POST(req: NextRequest) {
 
 /**
  * "Đã nộp tất cả" / "Hủy nộp tất cả". Same rules as one student:
- * paid settles this month plus the months the server sees as owed (snapshot only on this month);
+ * paid settles this month, plus the months the server sees as owed when includeArrears is set
+ * (snapshot only on this month);
  * unpaid reverts this month only.
  */
-async function bulkPaid(user: any, monthKey: string, action: "paid" | "unpaid", studentIds: string[]) {
+async function bulkPaid(user: any, monthKey: string, action: "paid" | "unpaid", studentIds: string[], includeArrears = false) {
   const supabase = supabaseAdmin();
   const now = new Date().toISOString();
   let warning = "";
@@ -130,15 +132,15 @@ async function bulkPaid(user: any, monthKey: string, action: "paid" | "unpaid", 
     } catch (e: any) {
       return NextResponse.json({ error: e?.message || "Không tính được học phí" }, { status: 500 });
     }
-    // Only students with something to pay this month (incl. old debt).
-    const payable = studentIds.filter((id) => Number(rollups[id]?.amount || 0) > 0);
+    // Only students with something to pay (this month, or old debt when it is included).
+    const payable = studentIds.filter((id) => Number((includeArrears ? rollups[id]?.amount : rollups[id]?.currentAmount) || 0) > 0);
     if (!payable.length) return NextResponse.json({ error: "Không có học sinh nào cần nộp trong danh sách" }, { status: 400 });
 
     const rows: any[] = [];
     const monthsByStudent = new Map<string, string[]>();
     for (const id of payable) {
       const r = rollups[id];
-      const months = [monthKey, ...((r.arrearsMonths || []).map((m: any) => String(m.monthKey)))];
+      const months = [monthKey, ...(includeArrears ? (r.arrearsMonths || []).map((m: any) => String(m.monthKey)) : [])];
       monthsByStudent.set(id, months);
       for (const mk of months) {
         rows.push({
