@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-
-function currentMonthKey() {
-  return new Date().toISOString().slice(0, 7);
-}
+import { computeTuitionMonth, currentMonthKey, invoiceSnapshot } from "@/lib/server/tuition";
 
 function normalizeMonth(v: any) {
   const s = String(v || "");
@@ -27,31 +24,6 @@ function sanitizeText(v: any, max = 500) {
   return String(v || "").trim().slice(0, max);
 }
 
-function compactSnapshot(value: any) {
-  if (!value || typeof value !== "object") return null;
-  const allowed = [
-    "amount",
-    "total",
-    "totalDue",
-    "currentAmount",
-    "tuitionAmount",
-    "baseTuition",
-    "adjustmentAmount",
-    "materialFee",
-    "creditAmount",
-    "plannedSessions",
-    "unitPrice",
-  ];
-  const snapshot: Record<string, any> = {};
-  for (const key of allowed) {
-    const raw = value[key];
-    if (raw === undefined || raw === null || raw === "") continue;
-    const n = Number(raw);
-    snapshot[key] = Number.isFinite(n) ? Math.round(n) : raw;
-  }
-  return Object.keys(snapshot).length ? snapshot : null;
-}
-
 export async function POST(req: NextRequest) {
   const { user, response } = await requireUser();
   if (response) return response;
@@ -61,17 +33,51 @@ export async function POST(req: NextRequest) {
   const studentId = String(body.studentId || "");
   const monthKey = normalizeMonth(body.monthKey || body.month);
   const action = String(body.action || "");
-  const snapshot = compactSnapshot(body.snapshot);
 
   if (!studentId) return NextResponse.json({ error: "Thiếu học sinh" }, { status: 400 });
-
-  const now = new Date().toISOString();
-  const monthKeys = action === "paid"
-    ? normalizeMonthKeys(body.monthKeys || body.payMonths, monthKey)
-    : [monthKey];
-
   if (!["paid", "unpaid", "sent", "unsent", "material"].includes(action)) {
     return NextResponse.json({ error: "Action không hợp lệ" }, { status: 400 });
+  }
+
+  const now = new Date().toISOString();
+  // The invoice snapshot and the months paid together are worked out here from the
+  // same calculation as the tuition screen; the browser's numbers are not trusted.
+  let snapshot: Record<string, number> | null = null;
+  let monthKeys = [monthKey];
+  if (action === "paid" || action === "sent" || action === "material") {
+    let rollup: any = null;
+    try {
+      rollup = (await computeTuitionMonth(monthKey)).rollups[studentId] || null;
+    } catch (e: any) {
+      return NextResponse.json({ error: e?.message || "Không tính được học phí" }, { status: 500 });
+    }
+    if (action === "material") {
+      // A material fee changed after the invoice was sent must be reflected in it,
+      // otherwise a later month's "nợ cũ" would use the stale amount.
+      const fee = sanitizeMaterialFee(body.materialFee ?? body.amount);
+      if (rollup) {
+        const r = { ...rollup, materialFee: fee };
+        r.currentAmount = Math.max(0, r.tuitionAmount + fee + r.adjustmentAmount - r.creditAmount);
+        r.amount = Math.max(0, r.currentAmount + r.previousDebt);
+        snapshot = invoiceSnapshot(r);
+      }
+    } else {
+      snapshot = invoiceSnapshot(rollup);
+    }
+    if (action === "paid") {
+      const owed = new Set<string>((rollup?.arrearsMonths || []).map((m: any) => String(m.monthKey)));
+      const requested = normalizeMonthKeys(body.monthKeys || body.payMonths, monthKey).filter((m) => m !== monthKey);
+      // Default: settle every month the screen shows as owed. A list from the client can only narrow it.
+      const extra = body.monthKeys || body.payMonths ? requested.filter((m) => owed.has(m)) : [...owed];
+      monthKeys = [monthKey, ...extra];
+    }
+  }
+
+  let skipSnapshot = false;
+  if (action === "material" && snapshot) {
+    const { data: existing } = await supabaseAdmin()
+      .from("official_tuition_status").select("snapshot").eq("student_id", studentId).eq("month_key", monthKey).maybeSingle();
+    skipSnapshot = !existing?.snapshot; // only refresh an invoice that already exists
   }
 
   const rows = monthKeys.map((mk) => {
@@ -80,7 +86,9 @@ export async function POST(req: NextRequest) {
       student_id: studentId,
       updated_at: now,
     };
-    if (snapshot) patch.snapshot = snapshot;
+    // Only the selected month gets this month's snapshot; an older month keeps its own
+    // record (it used to be overwritten with the current month's numbers).
+    if (snapshot && mk === monthKey && !skipSnapshot) patch.snapshot = snapshot;
 
     if (action === "paid") {
       patch.paid = true;

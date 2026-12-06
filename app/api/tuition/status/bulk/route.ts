@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-
-function currentMonthKey() {
-  return new Date().toISOString().slice(0, 7);
-}
+import { computeTuitionMonth, currentMonthKey, invoiceSnapshot } from "@/lib/server/tuition";
 
 function normalizeMonth(v: any) {
   const s = String(v || "");
@@ -14,31 +11,6 @@ function normalizeMonth(v: any) {
 function isMissingAdjustmentTable(error: any) {
   const text = `${error?.code || ""} ${error?.message || ""}`.toLowerCase();
   return text.includes("pgrst205") || text.includes("does not exist") || text.includes("could not find the table") || text.includes("schema cache");
-}
-
-function compactSnapshot(value: any) {
-  if (!value || typeof value !== "object") return null;
-  const allowed = [
-    "amount",
-    "total",
-    "totalDue",
-    "currentAmount",
-    "tuitionAmount",
-    "baseTuition",
-    "adjustmentAmount",
-    "materialFee",
-    "creditAmount",
-    "plannedSessions",
-    "unitPrice",
-  ];
-  const snapshot: Record<string, any> = {};
-  for (const key of allowed) {
-    const raw = value[key];
-    if (raw === undefined || raw === null || raw === "") continue;
-    const n = Number(raw);
-    snapshot[key] = Number.isFinite(n) ? Math.round(n) : raw;
-  }
-  return Object.keys(snapshot).length ? snapshot : null;
 }
 
 export async function POST(req: NextRequest) {
@@ -61,10 +33,19 @@ export async function POST(req: NextRequest) {
   for (const raw of rawItems) {
     const studentId = String(raw?.studentId || raw?.id || "").trim();
     if (!studentId) continue;
-    unique.set(studentId, { studentId, snapshot: compactSnapshot(raw?.snapshot) });
+    unique.set(studentId, { studentId, snapshot: null as Record<string, number> | null });
   }
   const items = Array.from(unique.values());
   if (!items.length) return NextResponse.json({ error: "Không có học sinh hợp lệ" }, { status: 400 });
+  if (action === "sent") {
+    // Snapshots come from the server's own calculation, not from the browser.
+    try {
+      const { rollups } = await computeTuitionMonth(monthKey);
+      for (const item of items) item.snapshot = invoiceSnapshot(rollups[item.studentId]);
+    } catch (e: any) {
+      return NextResponse.json({ error: e?.message || "Không tính được học phí" }, { status: 500 });
+    }
+  }
 
   const now = new Date().toISOString();
   const rows = items.map((item) => ({
