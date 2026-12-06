@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { requireUser, canManage } from "@/lib/auth";
+import { teacherForUser } from "@/lib/classes";
 import { supabaseAdmin } from "@/lib/supabase";
 
 function isMissingRpc(error: any, name: string) {
@@ -42,11 +43,50 @@ function mapAbsence(a: any) {
 
 export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const started = performance.now();
-  const { response } = await requireUser();
+  const { user, response } = await requireUser();
   if (response) return response;
   const { id } = await params;
 
   const supabase = supabaseAdmin();
+
+  // Same rule as placing a makeup: Admin/Quản lí/Lễ tân, or the teacher/TA of the
+  // receiving class. Only a scheduled placement whose student has not yet been
+  // marked present/late can be cancelled; otherwise the absence would go back to
+  // "Chờ xếp" and could be made up twice.
+  const { data: current, error: findError } = await supabase
+    .from("official_makeup_plans")
+    .select("id,status,student_id,target_class_id,target_session_key")
+    .eq("id", id)
+    .maybeSingle();
+  if (findError) return NextResponse.json({ error: findError.message }, { status: 500 });
+  if (!current) return NextResponse.json({ error: "Không tìm thấy lịch học bù" }, { status: 404 });
+  if (!canManage(user)) {
+    const [teacher, cls] = await Promise.all([
+      teacherForUser(user),
+      supabase.from("official_classes").select("teacher_id,assistant_teacher_id").eq("id", current.target_class_id).maybeSingle(),
+    ]);
+    const me = String(teacher?.id || "");
+    const c: any = cls.data || {};
+    if (!me || (String(c.teacher_id || "") !== me && String(c.assistant_teacher_id || "") !== me)) {
+      return NextResponse.json({ error: "Không có quyền hủy lịch học bù của lớp này" }, { status: 403 });
+    }
+  }
+  if (String(current.status || "scheduled") !== "scheduled") {
+    return NextResponse.json({ error: "Lịch học bù này không còn ở trạng thái Đã xếp" }, { status: 409 });
+  }
+  if (current.target_session_key) {
+    const { data: attended, error: attError } = await supabase
+      .from("official_attendance_rows")
+      .select("status")
+      .eq("session_key", current.target_session_key)
+      .eq("student_id", current.student_id)
+      .in("status", ["present", "late"])
+      .limit(1);
+    if (attError) return NextResponse.json({ error: attError.message }, { status: 500 });
+    if ((attended || []).length) {
+      return NextResponse.json({ error: "Học sinh đã học buổi bù này, không thể hủy" }, { status: 409 });
+    }
+  }
   const rpcStarted = performance.now();
   const rpc = await supabase.rpc("official_cancel_makeup_plan", { p_plan_id: id });
 

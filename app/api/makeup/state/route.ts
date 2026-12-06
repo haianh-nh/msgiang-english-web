@@ -5,7 +5,23 @@ import { supabaseAdmin } from "@/lib/supabase";
 function validMonth(v: string | null) {
   const s = String(v || "");
   if (/^\d{4}-\d{2}$/.test(s)) return s;
-  return new Date().toISOString().slice(0, 7);
+  return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7); // Vietnam month
+}
+
+// Names of every student in the payload. Teachers only get their own classes from
+// /api/classes, so without this the pending list shows nameless rows.
+async function studentsFor(supabase: any, payload: any) {
+  const ids = Array.from(new Set([
+    ...(payload?.absenceRecords || []).map((a: any) => String(a?.studentId || "")),
+    ...(payload?.makeupPlans || []).map((p: any) => String(p?.studentId || "")),
+  ].filter(Boolean)));
+  const out: Record<string, { id: string; name: string; classId: string }> = {};
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await supabase.from("official_students").select("id,name,class_id").in("id", ids.slice(i, i + 300));
+    if (error) throw error;
+    for (const st of data || []) out[String(st.id)] = { id: String(st.id), name: st.name || "", classId: String(st.class_id || "") };
+  }
+  return out;
 }
 
 
@@ -332,6 +348,7 @@ export async function GET(req: NextRequest) {
 
   try {
     payload = await includeOpenPendingBacklog(supabase, payload);
+    payload.students = await studentsFor(supabase, payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Không tải được danh sách chờ học bù tồn đọng" }, { status: 500 });
   }
