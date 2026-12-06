@@ -1,0 +1,163 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui";
+import { Dialog, Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
+import { apiPatch, apiPost } from "@/lib/client/api";
+import { addDaysYmd } from "@/lib/client/vn-time";
+import { useAction } from "@/lib/client/use-action";
+import { CLASS_TIME_SLOTS } from "@/features/schedule/SessionManageDialog";
+import { DAYS, draftFromTime, draftSignature, firstDateOn, scheduleError, suggestPromotedName, type ClassRow, type ScheduleDraft, type Teacher } from "./derive";
+import s from "./classes.module.css";
+
+type Mode = "create" | "edit" | "promote";
+type Props = {
+  mode: Mode;
+  source?: ClassRow;
+  teachers: Teacher[];
+  today: string;
+  onClose: () => void;
+  onDone: (message: string, classId?: string) => void;
+};
+
+const DEFAULT_ROWS: ScheduleDraft = [{ day: "Mon", start: "17:00", end: "18:30" }, { day: "Wed", start: "17:00", end: "18:30" }];
+
+export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone }: Props) {
+  const initialRows = mode === "edit" && source ? draftFromTime(source.time) : [];
+  const [name, setName] = useState(mode === "edit" ? source?.name || "" : mode === "promote" ? suggestPromotedName(source?.name || "") : "");
+  const [teacherId, setTeacherId] = useState(source?.teacherId || "");
+  const [taId, setTaId] = useState(source?.taId || "");
+  const [rows, setRows] = useState<ScheduleDraft>(initialRows.length ? initialRows.slice(0, 2) : DEFAULT_ROWS);
+  const [count, setCount] = useState(initialRows.length === 1 ? 1 : 2);
+  const [startDate, setStartDate] = useState(mode === "edit" ? source?.startDate || today : "");
+  const [note, setNote] = useState(mode === "edit" ? source?.note || "" : "");
+  const [picked, setPicked] = useState<Set<string>>(new Set((source?.students || []).map((x) => x.id)));
+  const act = useAction();
+
+  const active = rows.slice(0, count);
+  const effectiveStart = startDate || (mode === "edit" ? today : firstDateOn(active.map((r) => r.day), today));
+  const staff = teachers.filter((t) => t.status !== "inactive" || t.id === teacherId || t.id === taId);
+  const scheduleChanged = mode === "edit" && draftSignature(active) !== draftSignature(initialRows);
+  const slotValues = CLASS_TIME_SLOTS.map(([a, b]) => `${a}-${b}`);
+
+  const setRow = (i: number, patch: Partial<ScheduleDraft[number]>) => setRows((r) => r.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  async function submit() {
+    if (!name.trim()) return act.setError("Nhập tên lớp.");
+    if (teacherId && taId && teacherId === taId) return act.setError("Giáo viên chính và TA không nên là cùng một người.");
+    const err = scheduleError(active);
+    if (err) return act.setError(err);
+    const schedules = active.map((r) => ({ day: r.day, start: r.start, end: r.end }));
+    if (mode === "promote" && !picked.size) return act.setError("Chọn ít nhất 1 học sinh để chuyển lên lớp mới.");
+    let newId: string | undefined;
+    const ok = await act.run(async () => {
+      if (mode === "create") {
+        const data: any = await apiPost("/api/classes", { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules });
+        newId = data?.class?.id;
+      } else if (mode === "edit") {
+        await apiPatch(`/api/classes/${encodeURIComponent(source!.id)}`, { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules });
+      } else {
+        const data: any = await apiPost("/api/classes/transfer", {
+          sourceClassId: source!.id, name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart,
+          oldEndDate: addDaysYmd(effectiveStart, -1), schedules, studentIds: [...picked],
+        });
+        newId = data?.newClass?.id;
+      }
+    }, "Không lưu được lớp, thử lại.");
+    if (!ok) return;
+    if (mode === "create") onDone(`Đã tạo lớp ${name.trim()}.`, newId);
+    else if (mode === "edit") onDone(`Đã cập nhật lớp ${name.trim()}.`);
+    else onDone(`Đã chuyển ${source!.name} sang lớp mới ${name.trim()} với ${picked.size} học sinh.`, newId);
+  }
+
+  const title = mode === "create" ? "Tạo lớp mới" : mode === "edit" ? `Sửa lớp ${source?.name}` : `Chuyển cả lớp ${source?.name}`;
+  return (
+    <Dialog title={title} onClose={onClose} busy={act.busy} error={act.error} size="lg"
+      footer={<>
+        <Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Hủy</Button>
+        <Button type="button" onClick={submit} disabled={act.busy}>
+          {act.busy ? "Đang lưu…" : mode === "create" ? "Tạo lớp" : mode === "edit" ? "Lưu thay đổi" : "Tạo lớp mới & chuyển lớp"}
+        </Button>
+      </>}>
+      {mode === "promote" && (
+        <p className={noticeClass}>Tạo lớp mới cho kỳ tiếp theo. Lớp {source?.name} sẽ kết thúc vào ngày trước ngày bắt đầu lớp mới và chuyển xuống “Lớp đã học”; điểm danh, đánh giá và lịch sử vẫn được giữ.</p>
+      )}
+      <div className={formGridClass}>
+        <Field label={mode === "promote" ? "Tên lớp mới" : "Tên lớp"}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="VD: G3.1" maxLength={80} />
+        </Field>
+        <Field label="Ngày bắt đầu">
+          <input type="date" value={effectiveStart} onChange={(e) => setStartDate(e.target.value)} />
+        </Field>
+        <Field label="Giáo viên">
+          <select value={teacherId || ""} onChange={(e) => setTeacherId(e.target.value)}>
+            <option value="">Chưa phân công</option>
+            {staff.map((t) => <option key={t.id} value={t.id}>{t.name || "Giáo viên"}</option>)}
+          </select>
+        </Field>
+        <Field label="TA / Trợ giảng">
+          <select value={taId || ""} onChange={(e) => setTaId(e.target.value)}>
+            <option value="">Không có TA</option>
+            {staff.map((t) => <option key={t.id} value={t.id}>{t.name || "Giáo viên"}</option>)}
+          </select>
+        </Field>
+      </div>
+
+      <fieldset className={s.scheduleBox}>
+        <legend>Lịch học</legend>
+        <Field label="Số buổi mỗi tuần">
+          <select value={count} onChange={(e) => setCount(Number(e.target.value))}>
+            <option value={1}>1 buổi / tuần</option>
+            <option value={2}>2 buổi / tuần</option>
+          </select>
+        </Field>
+        {active.map((r, i) => {
+          const value = `${r.start}-${r.end}`;
+          const options = slotValues.includes(value) ? slotValues : [value, ...slotValues];
+          return (
+            <div key={i} className={formGridClass}>
+              <Field label={`Buổi ${i + 1} · Ngày học`}>
+                <select value={r.day} onChange={(e) => setRow(i, { day: e.target.value as any })}>
+                  {DAYS.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}
+                </select>
+              </Field>
+              <Field label={`Buổi ${i + 1} · Khung giờ`}>
+                <select value={value} onChange={(e) => { const [a, b] = e.target.value.split("-"); setRow(i, { start: a, end: b }); }}>
+                  {options.map((v) => <option key={v} value={v}>{v.replace("-", " – ")}</option>)}
+                </select>
+              </Field>
+            </div>
+          );
+        })}
+        {scheduleChanged && (
+          <p className={noticeClass}>Đổi lịch áp dụng cho các buổi mới; điểm danh cũ vẫn giữ. Nếu lớp đang có học sinh học bù xếp vào buổi sắp tới, hệ thống sẽ yêu cầu xử lý học bù trước.</p>
+        )}
+      </fieldset>
+
+      {mode !== "promote" && (
+        <Field label="Ghi chú lớp" full>
+          <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú nội bộ về lớp…" maxLength={1000} />
+        </Field>
+      )}
+
+      {mode === "promote" && (
+        <fieldset className={s.scheduleBox}>
+          <legend>Học sinh chuyển lên lớp mới ({picked.size}/{source?.students?.length || 0})</legend>
+          <div className={s.inlineActions}>
+            <Button variant="ghost" size="sm" type="button" onClick={() => setPicked(new Set((source?.students || []).map((x) => x.id)))}>Chọn tất cả</Button>
+            <Button variant="ghost" size="sm" type="button" onClick={() => setPicked(new Set())}>Bỏ chọn</Button>
+          </div>
+          <div className={s.checkGrid}>
+            {(source?.students || []).map((st) => (
+              <label key={st.id} className={s.checkItem}>
+                <input type="checkbox" checked={picked.has(st.id)}
+                  onChange={() => setPicked((p) => { const n = new Set(p); n.has(st.id) ? n.delete(st.id) : n.add(st.id); return n; })} />
+                <span>{st.name}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+    </Dialog>
+  );
+}

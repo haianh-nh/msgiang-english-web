@@ -3,6 +3,7 @@ import { requireUser, canManage, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { ensureTeacherByName, gradeOf, normalizeScheduleInput, toV48Class } from "@/lib/classes";
 import { CLASS_WITH_RELATIONS_SELECT } from "@/lib/db-selects";
+import { verifyPassword } from "@/lib/password";
 
 function scheduleSignature(schedules: any[] = []) {
   return normalizeScheduleInput(schedules)
@@ -16,7 +17,7 @@ function futureMakeupTarget(targetSessionKey: any) {
   if (parts.length < 4) return true;
   const date = parts[1];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return true;
-  return date >= new Date().toISOString().slice(0, 10);
+  return date >= new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10); // Vietnam today
 }
 
 async function teacherRefFromIdOrName(id: any, name: any): Promise<any> {
@@ -178,6 +179,17 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
   const { id } = await params;
   const supabase = supabaseAdmin();
+
+  // Deleting a class removes its students, attendance, makeups and tuition status for good.
+  // The old screen compared the password in the browser; check it here instead.
+  const body = await req.json().catch(() => ({}));
+  const password = String(body?.password || "");
+  if (!password) return NextResponse.json({ error: "Nhập mật khẩu của bạn để xác nhận xóa lớp" }, { status: 400 });
+  const { data: me, error: meError } = await supabase.from("official_users").select("password_hash").eq("id", user.id).maybeSingle();
+  if (meError) return NextResponse.json({ error: meError.message }, { status: 500 });
+  if (!me?.password_hash || !(await verifyPassword(password, me.password_hash))) {
+    return NextResponse.json({ error: "Mật khẩu xác nhận không đúng" }, { status: 403 });
+  }
 
   const { data: classRow, error: classError } = await supabase
     .from("official_classes")

@@ -50,6 +50,7 @@ export function toV48Class(c: any, options: { includeTuition?: boolean } = {}) {
       contact: [s.parent_phone, s.note].filter(Boolean).join(" • ") || "Chưa có",
       parentName: s.parent_name || "",
       parentPhone: s.parent_phone || "",
+      contactInfo: s.contact || "",
       note: s.note || "",
     };
     if (includeTuition) {

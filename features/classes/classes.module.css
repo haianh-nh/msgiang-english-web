@@ -1,0 +1,73 @@
+.page { display: grid; gap: var(--space-4); }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
+.head h1 { margin: 0; font-size: clamp(22px, 3vw, 28px); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sub { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.headActions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.linkBtn { color: var(--muted); font-size: 13px; font-weight: 700; }
+.back { color: var(--red); font-weight: 700; font-size: 14px; width: fit-content; }
+.search { width: 100%; max-width: 460px; min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 16px; background: #fff; }
+.flash { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--green-soft); color: var(--green); font-weight: 700; }
+.locked { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f1f5f9; color: #475569; font-weight: 600; }
+.muted { color: var(--muted) !important; font-size: 13px; margin: 0; }
+
+.group { display: grid; gap: var(--space-2); }
+.groupHead { margin: 0; font-size: 16px; }
+.groupHead span { margin-left: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.cardGrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-3); }
+.classCard { display: grid; gap: 4px; padding: 14px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line-soft); border-left: 4px solid var(--red); color: var(--text); height: 100%; }
+.classCard:hover { border-color: var(--line); box-shadow: var(--shadow); }
+.classCard[data-ended] { border-left-color: #cbd5e1; background: #fafafa; }
+.className { font-weight: 800; font-size: 17px; }
+.meta { color: var(--muted); font-size: 13px; }
+.countPill { margin-top: 4px; width: fit-content; font-size: 12px; font-weight: 800; background: var(--blue-soft); color: var(--blue); padding: 2px 8px; border-radius: 999px; }
+.toggle { border: 0; background: none; padding: 4px 0; font: inherit; font-weight: 800; font-size: 16px; cursor: pointer; text-align: left; color: var(--text); }
+.studentHits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.studentHits a { display: inline-block; padding: 6px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line-soft); color: var(--text); font-size: 14px; }
+
+.infoGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); padding: var(--space-4); }
+.infoGrid div { display: grid; gap: 2px; min-width: 0; }
+.infoGrid span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.infoGrid b { overflow-wrap: anywhere; }
+.full { grid-column: 1 / -1; }
+.section { display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); padding: var(--space-4); }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.sectionHead h2 { margin: 0; font-size: 18px; }
+.sectionHead h2 span { margin-left: 6px; font-size: 13px; color: var(--muted); background: #f1f2f5; border-radius: 999px; padding: 2px 8px; }
+.studentList { margin: 0; padding: 0 0 0 1.4em; display: grid; }
+ul.studentList { list-style: none; padding-left: 0; }
+.studentList li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.studentList li:first-child { border-top: 0; }
+.studentList li::marker { color: var(--muted); font-size: 13px; }
+.studentMain { display: grid; gap: 2px; min-width: 0; }
+.studentMain span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.rowActions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.tag { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.tag[data-tone="green"] { background: var(--green-soft); color: var(--green); }
+.tag[data-tone="muted"] { background: #eef0f3; color: #6b7280; }
+
+/* dialog content */
+.scheduleBox { border: 1px solid var(--line-soft); border-radius: 12px; padding: var(--space-3); margin: 0; display: grid; gap: var(--space-3); }
+.scheduleBox legend { font-weight: 800; padding: 0 6px; }
+.inlineActions { display: flex; gap: var(--space-2); }
+.checkGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
+.checkItem { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 10px; cursor: pointer; }
+.checkItem input, .checkLine input { width: 18px; height: 18px; flex: none; }
+.checkLine { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.checkLine span { display: grid; gap: 2px; }
+.checkLine small { color: var(--muted); }
+.previewBox { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); background: #f8fafc; border-radius: 12px; padding: var(--space-3); }
+.previewBox div { display: grid; gap: 2px; }
+.previewBox span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.previewBox p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
+.historyList { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.historyList li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 10px; }
+.historyList li div { display: grid; gap: 2px; }
+.historyList li span { font-size: 13px; color: var(--muted); }
+.subhead { margin: 0 0 6px; font-size: 15px; }
+
+@media (max-width: 760px) {
+  .infoGrid { grid-template-columns: 1fr 1fr; }
+  .previewBox { grid-template-columns: 1fr 1fr; }
+  .studentList li { flex-direction: column; align-items: stretch; }
+  .rowActions { justify-content: flex-start; }
+}

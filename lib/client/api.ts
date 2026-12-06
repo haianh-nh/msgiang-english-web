@@ -36,4 +36,7 @@ export const apiPost = <T = unknown>(path: string, body?: unknown) =>
 
 export const swrFetcher = <T = unknown>(path: string) => apiGet<T>(path);
 
-export const apiDelete = <T = unknown>(path: string) => request<T>(path, { method: "DELETE" });
+export const apiDelete = <T = unknown>(path: string, body?: unknown) =>
+  request<T>(path, body === undefined ? { method: "DELETE" } : { method: "DELETE", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+export const apiPatch = <T = unknown>(path: string, body: unknown) =>
+  request<T>(path, { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
