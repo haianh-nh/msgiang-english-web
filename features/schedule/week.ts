@@ -132,3 +132,19 @@ export function sessionStatus(s: WeekSession, nowMs: number, attendance: Record<
   }
   return { key, label };
 }
+
+/** Absent/late counts of a saved attendance record; null when nothing is saved yet. */
+export function attendanceSummary(record: AttendanceRecord | undefined) {
+  if (!record?.saved) return null;
+  const rows = Object.values(record.rows || {}).filter(Boolean) as AttendanceRow[];
+  return {
+    total: rows.length,
+    absent: rows.filter((r) => r.status === "absent").length,
+    late: rows.filter((r) => r.status === "late").length,
+  };
+}
+
+/** Distinct start times of the week, in order: the rows of the timetable. */
+export function timeRows(sessions: WeekSession[]) {
+  return [...new Set(sessions.map((x) => x.start))].sort();
+}

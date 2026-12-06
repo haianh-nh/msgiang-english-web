@@ -158,6 +158,21 @@ describe("SchedulePage", () => {
     expect(within(dlg).getByText(/Điểm danh mở từ 17:30/)).toBeTruthy();
   });
 
+  it("a saved lesson shows how many students were absent, and the week total", async () => {
+    asUser("admin");
+    mockApi({ schedule: scheduleBody({ attendanceSessions: { ["att_" + KEY]: { saved: true, rows: {
+      official_s1: { studentId: "s1", type: "official", status: "present" },
+      official_s2: { studentId: "s2", type: "official", status: "absent" },
+      makeup_s9: { studentId: "s9", type: "makeup", status: "late" },
+    } } } }) });
+    renderPage(vn("2026-11-30T19:30"));
+    const card = (await screen.findAllByRole("button", { name: /G3\.1 17:30.*vắng 1/ }))[0];
+    expect(within(card).getByText("Vắng 1")).toBeTruthy();
+    expect(within(card).getByText("Muộn 1")).toBeTruthy();
+    expect(within(card).getByText("2/3 HS")).toBeTruthy();
+    expect(screen.getByText("Lượt vắng: 1")).toBeTruthy();
+  });
+
   describe("cancel and class makeup", () => {
     const cancelledCard = async () => (await screen.findAllByRole("button", { name: /G3\.1.*Nghỉ/ }))[0];
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWeekSessions, sessionStatus, weekDays, weekStartOf } from "@/features/schedule/week";
+import { attendanceSummary, timeRows, buildWeekSessions, sessionStatus, weekDays, weekStartOf } from "@/features/schedule/week";
 import { attendanceWindow, buildRoster, buildSavePayload, canEditAttendance } from "@/features/schedule/attendance";
 import type { SessionUser } from "@/lib/client/roles";
 
@@ -122,5 +122,20 @@ describe("roster and payload", () => {
       makeup_s9: { studentId: "s9", type: "makeup", status: "present", note: "" },
     });
     expect(p.sessionLabel).toBe("Thứ 2 30/11/2026 • 17:30 - 19:00");
+  });
+});
+
+describe("attendanceSummary / timeRows", () => {
+  it("counts absent and late only for saved records", () => {
+    expect(attendanceSummary(undefined)).toBeNull();
+    expect(attendanceSummary({ saved: false, rows: {} })).toBeNull();
+    expect(attendanceSummary({ saved: true, rows: {
+      a: { studentId: "1", type: "official", status: "present" },
+      b: { studentId: "2", type: "official", status: "absent" },
+      c: { studentId: "3", type: "makeup", status: "late" },
+    } })).toEqual({ total: 3, absent: 1, late: 1 });
+  });
+  it("lists distinct start times in order", () => {
+    expect(timeRows([{ start: "17:30" }, { start: "09:00" }, { start: "17:30" }] as any)).toEqual(["09:00", "17:30"]);
   });
 });
