@@ -46,6 +46,11 @@ describe("makeup derive", () => {
     expect(monthView({ ...st, deletedMonths: ["2026-11"] }, "2026-11").pending).toEqual([]);
   });
 
+  it("students deleted from the system are hidden, like the old app", () => {
+    const { s1, ...rest } = st.students!;
+    expect(pendingRows({ ...st, students: rest }).map((r) => r.studentName)).toEqual(["Dũng"]);
+  });
+
   it("helpers", () => {
     expect(absenceMonth({ id: "x", studentId: "s", sourceClassId: "c", createdAt: "2026-09-03T00:00:00Z" })).toBe("2026-09");
     expect(labelOfKey(k("c1", "2026-11-30"))).toBe("Thứ 2 30/11/2026 • 17:30 - 19:00");

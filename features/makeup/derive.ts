@@ -84,6 +84,8 @@ export function pendingRows(st: MakeupState, month = ""): PendingRow[] {
   return (st.absenceRecords || [])
     .filter((a) => !deleted.has(absenceMonth(a)) && (!month || absenceMonth(a) === month))
     .filter((a) => absenceStatus(a.id, st) === "pending")
+    // Students deleted from the system are hidden, as in the old app.
+    .filter((a) => !!st.students?.[a.studentId])
     .map((a) => ({
       absence: a, studentName: n.student(a.studentId), sourceClassName: n.cls(a.sourceClassId),
       month: absenceMonth(a), label: a.sourceSessionLabel || labelOfKey(a.sourceSessionKey),
@@ -94,7 +96,7 @@ export function pendingRows(st: MakeupState, month = ""): PendingRow[] {
 function planRows(st: MakeupState, month: string, keep: (p: Plan) => boolean): PlanRow[] {
   const n = names(st);
   return (st.makeupPlans || [])
-    .filter((p) => !cancelledBySourceCorrection(p, st) && planMonth(p) === month && keep(p))
+    .filter((p) => !cancelledBySourceCorrection(p, st) && planMonth(p) === month && keep(p) && !!st.students?.[p.studentId])
     .map((p) => ({
       plan: p, studentName: n.student(p.studentId), sourceClassName: n.cls(p.sourceClassId), targetClassName: n.cls(p.targetClassId),
       month: planMonth(p), targetMonth: monthOfKey(p.targetSessionKey),
