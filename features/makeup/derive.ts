@@ -107,7 +107,7 @@ export function monthView(st: MakeupState, month: string) {
   if (st.deleted || (st.deletedMonths || []).includes(month)) return { absences: 0, pending: [], active: [], completed: [] };
   const byTarget = (a: PlanRow, b: PlanRow) => String(a.plan.targetSessionKey || "").split("|")[1]?.localeCompare(String(b.plan.targetSessionKey || "").split("|")[1] || "") || a.studentName.localeCompare(b.studentName, "vi");
   return {
-    absences: (st.absenceRecords || []).filter((a) => absenceMonth(a) === month).length,
+    absences: (st.absenceRecords || []).filter((a) => absenceMonth(a) === month && !!st.students?.[a.studentId]).length,
     pending: pendingRows(st, month),
     active: planRows(st, month, (p) => (p.status || "scheduled") === "scheduled" && !planCompleted(p, st) && !planMissed(p, st)).sort(byTarget),
     completed: planRows(st, month, (p) => planCompleted(p, st)).sort((a, b) => -byTarget(a, b)),
