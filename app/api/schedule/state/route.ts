@@ -111,6 +111,27 @@ async function makeupStudentsFor(supabase: ReturnType<typeof supabaseAdmin>, pla
   return out;
 }
 
+// Makeup slot (if any) for each cancelled lesson in the week, wherever that makeup
+// falls; the week query alone only returns makeups dated inside the week.
+async function classMakeupBySourceFor(supabase: ReturnType<typeof supabaseAdmin>, cancellations: Record<string, any>) {
+  const keys = Object.keys(cancellations || {});
+  const out: Record<string, { id: string; date: string; start: string; end: string; teacherId: string | null; reason: string }> = {};
+  if (!keys.length) return out;
+  const { data, error } = await supabase
+    .from("official_class_makeup_sessions")
+    .select("id, source_session_key, makeup_date, start_time, end_time, teacher_id, reason, status")
+    .in("source_session_key", keys)
+    .neq("status", "cancelled");
+  if (error) return out;
+  for (const r of data || []) {
+    out[String(r.source_session_key)] = {
+      id: String(r.id), date: r.makeup_date, start: String(r.start_time || "").slice(0, 5), end: String(r.end_time || "").slice(0, 5),
+      teacherId: r.teacher_id || null, reason: r.reason || "Dạy bù",
+    };
+  }
+  return out;
+}
+
 async function legacyGET(req: NextRequest) {
   const started = performance.now();
   const { user, response } = await requireUser();
@@ -306,6 +327,7 @@ async function legacyGET(req: NextRequest) {
   const res = NextResponse.json({
     ok: true,
     makeupStudents,
+    classMakeupBySource: await classMakeupBySourceFor(supabase, classCancellations),
     start: start || null,
     end: end || null,
     currentTeacherId: Array.from(currentTeacherIds)[0] || null,
@@ -435,6 +457,10 @@ export async function GET(req: NextRequest) {
 
   const transformStarted = performance.now();
   const data = rpc.data && typeof rpc.data === "object" ? rpc.data : {};
+  const [makeupStudents, classMakeupBySource] = await Promise.all([
+    makeupStudentsFor(supabase, data.makeupPlans || []),
+    classMakeupBySourceFor(supabase, data.classCancellations || {}),
+  ]);
   const payload = {
     ok: true,
     start,
@@ -449,7 +475,8 @@ export async function GET(req: NextRequest) {
     attendanceBundled: true,
     mode: "rpc-week",
     meta: data.meta || {},
-    makeupStudents: await makeupStudentsFor(supabase, data.makeupPlans || []),
+    makeupStudents,
+    classMakeupBySource,
   };
   const transformFinished = performance.now();
 

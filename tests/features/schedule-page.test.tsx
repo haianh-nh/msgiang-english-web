@@ -35,6 +35,9 @@ function mockApi(opts: { schedule?: unknown; save?: { status: number; body: unkn
     calls.push({ url, init });
     if (url.startsWith("/api/classes")) return new Response(JSON.stringify(classesBody));
     if (url.startsWith("/api/schedule/state")) return new Response(JSON.stringify(opts.schedule ?? scheduleBody()));
+    if (url.startsWith("/api/schedule/cancellations") || url.startsWith("/api/schedule/class-makeup")) {
+      return new Response(JSON.stringify({ ok: true }));
+    }
     if (url.startsWith("/api/attendance/save")) {
       if (opts.saveDelay) await new Promise((r) => setTimeout(r, opts.saveDelay));
       const r = opts.save ?? { status: 200, body: { ok: true } };
@@ -53,7 +56,8 @@ const renderPage = (now: number) =>
   );
 
 async function openMonday() {
-  const card = await screen.findByRole("button", { name: /G3\.1.*17:30/ });
+  const cards = await screen.findAllByRole("button", { name: /G3\.1.*17:30/ });
+  const card = cards.find((c) => !/Nghỉ/.test(c.getAttribute("aria-label") || ""))!;
   await userEvent.setup().click(card);
   return screen.getByRole("dialog");
 }
@@ -152,5 +156,76 @@ describe("SchedulePage", () => {
     const dlg = await openMonday();
     expect(within(dlg).queryByRole("button", { name: /Lưu/ })).toBeNull();
     expect(within(dlg).getByText(/Điểm danh mở từ 17:30/)).toBeTruthy();
+  });
+
+  describe("cancel and class makeup", () => {
+    const cancelledCard = async () => (await screen.findAllByRole("button", { name: /G3\.1.*Nghỉ/ }))[0];
+
+    it("admin cancels a lesson from the attendance popup with a reason", async () => {
+      asUser("admin");
+      const calls = mockApi();
+      renderPage(vn("2026-11-30T17:40"));
+      const u = userEvent.setup();
+      const dlg = await openMonday();
+      await u.click(within(dlg).getByRole("button", { name: "Cho nghỉ buổi này" }));
+      const box = screen.getByRole("dialog");
+      expect(within(box).getByText(/khấu trừ tiền buổi nghỉ/)).toBeTruthy();
+      const reason = within(box).getByLabelText("Lý do cho nghỉ");
+      await u.clear(reason);
+      await u.type(reason, "Mất điện");
+      await u.click(within(box).getByRole("button", { name: "Cho nghỉ lớp" }));
+      const call = calls.find((c) => c.url === "/api/schedule/cancellations")!;
+      expect(JSON.parse(String(call.init!.body))).toMatchObject({ sessionKey: KEY, classId: "c1", date: "2026-11-30", day: "Mon", start: "17:30", end: "19:00", reason: "Mất điện" });
+      expect(await screen.findByRole("status")).toBeTruthy();
+    });
+
+    it("no cancel button when attendance was already saved, or for teachers", async () => {
+      asUser("admin");
+      mockApi({ schedule: scheduleBody({ attendanceSessions: { ["att_" + KEY]: { saved: true, rows: {} } } }) });
+      renderPage(vn("2026-11-30T17:40"));
+      expect(within(await openMonday()).queryByRole("button", { name: "Cho nghỉ buổi này" })).toBeNull();
+    });
+
+    it("teachers cannot open a cancelled lesson", async () => {
+      asUser("teacher");
+      mockApi();
+      renderPage(vn("2026-11-30T17:40"));
+      await screen.findByText("Nghỉ lễ");
+      expect(screen.queryAllByRole("button", { name: /G3\.1.*Nghỉ/ })).toHaveLength(0);
+    });
+
+    it("admin schedules a class makeup for a cancelled lesson; the weekday comes from the date", async () => {
+      asUser("manager");
+      const calls = mockApi();
+      renderPage(vn("2026-11-30T17:40"));
+      const u = userEvent.setup();
+      await u.click(await cancelledCard());
+      const box = screen.getByRole("dialog");
+      expect(within(box).getByText("Chưa xếp")).toBeTruthy();
+      await u.click(within(box).getByRole("button", { name: "Xếp lịch dạy bù" }));
+      expect((within(box).getByLabelText("Ngày dạy bù") as HTMLInputElement).value).toBe("2026-12-10");
+      expect((within(box).getByLabelText("Giáo viên dạy bù") as HTMLSelectElement).value).toBe("t1");
+      await u.selectOptions(within(box).getByLabelText("Khung giờ"), "18:00-19:30");
+      await u.click(within(box).getByRole("button", { name: "Lưu lịch dạy bù" }));
+      const body = JSON.parse(String(calls.find((c) => c.url === "/api/schedule/class-makeup")!.init!.body));
+      expect(body).toMatchObject({ sourceSessionKey: "c1|2026-12-03|Thu|17:30-19:00", classId: "c1", date: "2026-12-10", day: "Thu", start: "18:00", end: "19:30", teacherId: "t1" });
+    });
+
+    it("reopening asks for a second click before calling the server", async () => {
+      asUser("admin");
+      const calls = mockApi({ schedule: scheduleBody({ classMakeupBySource: { "c1|2026-12-03|Thu|17:30-19:00": { id: "m1", date: "2026-12-05", start: "09:00", end: "10:30", teacherId: "t1", reason: "Dạy bù" } } }) });
+      renderPage(vn("2026-11-30T17:40"));
+      const u = userEvent.setup();
+      expect(await screen.findByText("Dạy bù 05/12 09:00")).toBeTruthy();
+      await u.click(await cancelledCard());
+      const box = screen.getByRole("dialog");
+      await u.click(within(box).getByRole("button", { name: "Mở lại buổi học" }));
+      expect(calls.some((c) => c.url.startsWith("/api/schedule/cancellations"))).toBe(false);
+      expect(within(box).getByText(/hủy lịch dạy bù liên quan/)).toBeTruthy();
+      await u.click(within(box).getByRole("button", { name: "Xác nhận mở lại" }));
+      const del = calls.find((c) => c.url.startsWith("/api/schedule/cancellations"))!;
+      expect(del.init!.method).toBe("DELETE");
+      expect(del.url).toContain(encodeURIComponent("c1|2026-12-03|Thu|17:30-19:00"));
+    });
   });
 });

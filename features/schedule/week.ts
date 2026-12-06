@@ -17,7 +17,10 @@ export type ScheduleData = {
   attendanceSessions?: Record<string, AttendanceRecord | undefined>;
   makeupPlans?: MakeupPlan[];
   makeupStudents?: Record<string, { id: string; name: string; classId: string; className: string }>;
+  classMakeupBySource?: Record<string, ClassMakeupSlot | undefined>;
 } | null | undefined;
+
+export type ClassMakeupSlot = { id: string; date: string; start: string; end: string; teacherId: string | null; reason: string };
 
 export type MakeupPlan = { id: string; studentId: string; sourceClassId?: string; targetSessionKey: string; status?: string; absenceId?: string };
 export type AttendanceRow = { studentId: string; type: string; status: string; note?: string };
@@ -35,6 +38,9 @@ export type WeekSession = {
   kind: "regular" | "class_makeup" | "tutoring";
   cancelled: boolean;
   cancelReason?: string;
+  /** Makeup slot of a cancelled lesson, if one was scheduled. */
+  makeup?: ClassMakeupSlot;
+  teacherId?: string | null;
   studentCount: number;
   /** Students of a tutoring/makeup-only class that is not in /api/classes. */
   snapshotStudents?: { id: string; name?: string }[];
@@ -78,9 +84,10 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
         const key = sessionKey(c.id, d.date, slot.day, slot.start, slot.end);
         const cancel = cancellations[key];
         rows.push({
-          key, classId: c.id, className: c.name, teacher: c.teacher || "",
+          key, classId: c.id, className: c.name, teacher: c.teacher || "", teacherId: c.teacherId || null,
           date: d.date, day: slot.day, start: slot.start, end: slot.end, kind: "regular",
           cancelled: !!cancel, cancelReason: cancel ? cancel.reason || "Nghỉ buổi học" : undefined,
+          makeup: cancel ? schedule?.classMakeupBySource?.[key] : undefined,
           studentCount: c.students?.length || 0,
         });
       }
@@ -97,6 +104,7 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
       classId: m.classId,
       className: m.className || cls?.name || "Lớp học bù",
       teacher: m.teacher || cls?.teacher || "",
+      teacherId: m.teacherId || cls?.teacherId || null,
       date: m.date, day, start: m.start, end: m.end,
       kind: m.sessionKind === "tutoring" ? "tutoring" : "class_makeup",
       cancelled: false,

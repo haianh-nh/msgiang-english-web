@@ -66,3 +66,17 @@ export function checkRoster(rows: { student_id: string; row_type: string }[], sr
   }
   return null;
 }
+
+/** Weekday key (Mon..Sun) of a YYYY-MM-DD date, independent of server timezone. */
+export function dayKeyOf(date: string): string {
+  return DAY_KEYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
+}
+
+/** Validates a class makeup slot; returns normalized fields or an error. */
+export function checkMakeupSlot(body: any): { error: string } | { date: string; day: string; start: string; end: string } {
+  const date = String(body?.date || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Ngày dạy bù không hợp lệ." };
+  const start = hm(body?.start), end = hm(body?.end);
+  if (!start || !end || start >= end) return { error: "Giờ dạy bù không hợp lệ." };
+  return { date, day: dayKeyOf(date), start, end };
+}

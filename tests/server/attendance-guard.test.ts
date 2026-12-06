@@ -28,3 +28,15 @@ describe("checkRoster", () => {
   });
   it("rejects unknown row types", () => expect(checkRoster([{ student_id: "s1", row_type: "boss" }], src, new Set())).toMatch(/không hợp lệ/));
 });
+
+import { checkMakeupSlot, dayKeyOf } from "@/lib/server/attendance-guard";
+describe("checkMakeupSlot", () => {
+  it("computes the weekday on the server", () => {
+    expect(checkMakeupSlot({ date: "2026-12-13", start: "17:30", end: "19:00", day: "Mon" })).toEqual({ date: "2026-12-13", day: "Sun", start: "17:30", end: "19:00" });
+    expect(dayKeyOf("2026-12-07")).toBe("Mon");
+  });
+  it("rejects bad dates and reversed times", () => {
+    expect(checkMakeupSlot({ date: "13/12", start: "17:30", end: "19:00" })).toEqual({ error: expect.stringMatching(/Ngày/) });
+    expect(checkMakeupSlot({ date: "2026-12-13", start: "19:00", end: "17:30" })).toEqual({ error: expect.stringMatching(/Giờ/) });
+  });
+});

@@ -35,3 +35,5 @@ export const apiPost = <T = unknown>(path: string, body?: unknown) =>
   });
 
 export const swrFetcher = <T = unknown>(path: string) => apiGet<T>(path);
+
+export const apiDelete = <T = unknown>(path: string) => request<T>(path, { method: "DELETE" });

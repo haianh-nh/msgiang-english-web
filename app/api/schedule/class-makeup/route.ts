@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { checkMakeupSlot } from "@/lib/server/attendance-guard";
 
 export async function POST(req: NextRequest) {
   const { user, response } = await requireUser();
@@ -13,18 +14,30 @@ export async function POST(req: NextRequest) {
   }
 
   const teacherId = String(body.teacherId || body.teacher_id || "").trim() || null;
+  if (!teacherId) return NextResponse.json({ error: "Chọn giáo viên dạy bù" }, { status: 400 });
+  const slot = checkMakeupSlot(body);
+  if ("error" in slot) return NextResponse.json({ error: slot.error }, { status: 400 });
 
-  const { data, error } = await supabaseAdmin()
+  const supabase = supabaseAdmin();
+  // A class makeup always replaces a cancelled lesson of the same class.
+  const { data: cancel, error: cancelErr } = await supabase
+    .from("official_session_cancellations").select("session_key, class_id").eq("session_key", String(body.sourceSessionKey)).maybeSingle();
+  if (cancelErr) return NextResponse.json({ error: cancelErr.message }, { status: 500 });
+  if (!cancel || String(cancel.class_id) !== String(body.classId)) {
+    return NextResponse.json({ error: "Chỉ xếp dạy bù cho buổi đã cho nghỉ của chính lớp này." }, { status: 409 });
+  }
+
+  const { data, error } = await supabase
     .from("official_class_makeup_sessions")
     .upsert({
-      source_session_key: body.sourceSessionKey,
-      class_id: body.classId,
+      source_session_key: String(body.sourceSessionKey),
+      class_id: String(body.classId),
       teacher_id: teacherId,
-      makeup_date: body.date,
-      day_key: body.day,
-      start_time: body.start,
-      end_time: body.end,
-      reason: body.reason || "Dạy bù",
+      makeup_date: slot.date,
+      day_key: slot.day,
+      start_time: slot.start,
+      end_time: slot.end,
+      reason: String(body.reason || "Dạy bù").slice(0, 500),
       status: "active",
       created_by: user.id,
       updated_at: new Date().toISOString(),

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getSettings } from "@/lib/settings";
+import { checkSessionKey } from "@/lib/server/attendance-guard";
 
 function monthKeyFromDate(dateValue: any) {
   const s = String(dateValue || "");
@@ -41,10 +42,20 @@ export async function POST(req: NextRequest) {
 
   const classId = String(body.classId || "");
   const sessionDate = String(body.date || "");
+  const keyError = checkSessionKey(body, sessionKey, classId);
+  if (keyError) return NextResponse.json({ error: keyError }, { status: 400 });
   const sourceMonth = monthKeyFromDate(sessionDate);
   const targetMonth = addMonthsToMonth(sourceMonth, 1);
   const reason = safeText(body.reason, "Trung tâm cho nghỉ lớp");
   const supabase = supabaseAdmin();
+  // A lesson that already has saved attendance was taught: cancelling it would
+  // also credit next month's tuition for a lesson that happened.
+  const { data: savedAtt, error: savedErr } = await supabase
+    .from("official_attendance_sessions").select("session_key").eq("session_key", sessionKey).eq("saved", true).limit(1);
+  if (savedErr) return NextResponse.json({ error: savedErr.message }, { status: 500 });
+  if ((savedAtt || []).length) {
+    return NextResponse.json({ error: "Buổi này đã điểm danh, không thể cho nghỉ. Hãy sửa điểm danh nếu cần." }, { status: 409 });
+  }
   const settings = await getSettings();
   const unitPrice = Math.max(0, Math.round(Number(settings.tuition_per_session || 70000)));
 
@@ -52,9 +63,9 @@ export async function POST(req: NextRequest) {
     .from("official_session_cancellations")
     .upsert({
       session_key: sessionKey,
-      class_id: classId || body.classId,
-      session_date: body.date,
-      day_key: body.day,
+      class_id: classId,
+      session_date: sessionDate,
+      day_key: sessionKey.split("|")[2],
       start_time: body.start,
       end_time: body.end,
       reason,

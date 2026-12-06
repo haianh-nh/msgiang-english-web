@@ -9,6 +9,8 @@ import { addDaysYmd } from "@/lib/client/vn-time";
 import type { TeacherLike } from "@/features/overview/derive";
 import { buildRoster } from "./attendance";
 import { AttendanceDialog } from "./AttendanceDialog";
+import { SessionManageDialog } from "./SessionManageDialog";
+import { canManage } from "@/lib/client/roles";
 import { buildWeekSessions, sessionStatus, weekDays, weekStartOf, type ScheduleData, type StatusKey, type WeekClass, type WeekSession } from "./week";
 import s from "./schedule.module.css";
 
@@ -30,6 +32,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const { user } = useSession();
   const [weekStart, setWeekStart] = useState(() => weekStartOf(today));
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [manage, setManage] = useState<{ key: string; mode: "cancel" | "cancelled" } | null>(null);
   const [now, setNow] = useState(() => fixedNow ?? Date.now());
   const [flash, setFlash] = useState("");
 
@@ -56,6 +59,8 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const counts = sessions.reduce<Record<string, number>>((acc, x) => ((acc[statusOf(x).key] = (acc[statusOf(x).key] || 0) + 1), acc), {});
   const days = weekDays(weekStart);
   const open = sessions.find((x) => x.key === openKey) || null;
+  const managed = manage ? sessions.find((x) => x.key === manage.key) || null : null;
+  const isManager = canManage(user);
   const lastDay = days[6].date;
 
   // Tutoring / makeup sessions get their students from makeup plans, so count the real roster.
@@ -72,9 +77,18 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
           <span className={s.pill} data-status={st.key}>{st.label}</span>
           {x.cancelled ? <span className={s.cardMeta}>{x.cancelReason}</span> : <span className={s.cardMeta}>{rosterSize(x)} HS</span>}
         </span>
+        {x.cancelled && x.makeup && <span className={s.cardMeta}>Dạy bù {shortDate(x.makeup.date)} {x.makeup.start}</span>}
       </>
     );
-    if (x.cancelled) return <div key={x.key} className={s.card} data-status={st.key}>{body}</div>;
+    if (x.cancelled && !isManager) return <div key={x.key} className={s.card} data-status={st.key}>{body}</div>;
+    if (x.cancelled) {
+      return (
+        <button key={x.key} type="button" className={s.card} data-status={st.key}
+          aria-label={`${x.className} ${x.start}–${x.end}, ${st.label}`} onClick={() => setManage({ key: x.key, mode: "cancelled" })}>
+          {body}
+        </button>
+      );
+    }
     return (
       <button
         key={x.key}
@@ -137,9 +151,11 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
         </div>
       )}
 
-      <p className={s.legacyLink}>
-        Cho lớp nghỉ, tạo buổi dạy bù, lớp học kèm: tạm thời dùng <a href="/index-v15.html">giao diện cũ</a>.
-      </p>
+      {isManager && (
+        <p className={s.legacyLink}>
+          Bấm vào buổi học để điểm danh hoặc cho nghỉ; bấm buổi đã nghỉ để xếp dạy bù. Lớp học kèm và xếp học bù: tạm dùng <a href="/index-v15.html">giao diện cũ</a>.
+        </p>
+      )}
 
       {open && (
         <AttendanceDialog
@@ -151,9 +167,26 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
           nowMs={now}
           capacity={CAPACITY}
           onClose={() => setOpenKey(null)}
+          onCancelSession={isManager && open.kind === "regular" ? () => { setOpenKey(null); setManage({ key: open.key, mode: "cancel" }); } : undefined}
           onSaved={() => {
             setOpenKey(null);
             setFlash(`Đã lưu điểm danh ${open.className} (${open.start}–${open.end}).`);
+            scheduleQ.mutate();
+          }}
+        />
+      )}
+
+      {managed && manage && (
+        <SessionManageDialog
+          key={managed.key + manage.mode}
+          session={managed}
+          mode={manage.mode}
+          teachers={teachers as any}
+          user={user}
+          onClose={() => setManage(null)}
+          onDone={(message) => {
+            setManage(null);
+            setFlash(message);
             scheduleQ.mutate();
           }}
         />
