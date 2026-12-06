@@ -14,73 +14,37 @@
 
 .flash { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--green-soft); color: var(--green); font-weight: 700; }
 
-.pill[data-status="absent"] { background: #fff1f2; color: #be123c; }
-
-/* Week: a timetable on wide screens (times down the left, days across),
-   one list of days on phones. Same DOM; .day uses display: contents on desktop. */
-.week { display: grid; gap: var(--space-2); }
-.timeLabel, .rowLine, .todayCol { display: none; }
+/* Week grid: 7 columns on wide screens, one list of days on phones. */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); align-items: start; }
 .day { display: grid; gap: var(--space-2); min-width: 0; }
-.slot { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .dayHead { margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-soft); font-size: 14px; }
-.dayHead span { color: var(--muted); font-size: 12px; font-weight: 600; margin-left: 4px; }
+.dayHead span { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
 .day[data-today] .dayHead { background: var(--red); color: #fff; border-color: var(--red); }
 .day[data-today] .dayHead span { color: rgba(255, 255, 255, 0.85); }
-.day[data-empty] { display: none; }
-.day[data-today][data-empty] { display: grid; }
-.noLesson { margin: 0; color: var(--muted); font-size: 13px; padding: 4px 10px; }
+.noLesson { margin: 0; color: var(--muted); font-size: 13px; text-align: center; padding: 8px 0; }
 
 .card {
-  display: grid; gap: 2px; align-content: start; text-align: left; width: 100%; min-width: 0;
-  padding: 8px 10px; border-radius: 10px;
-  border: 1px solid var(--line-soft); border-left: 3px solid #cbd5e1;
-  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+  display: grid; gap: 2px; text-align: left; width: 100%;
+  padding: 10px; border-radius: 12px;
+  border: 1px solid var(--line-soft); border-left: 4px solid var(--blue);
+  background: var(--surface); color: var(--text); cursor: pointer;
+  font: inherit;
 }
-button.card { cursor: pointer; }
 button.card:hover { border-color: var(--line); box-shadow: var(--shadow); }
 .card[data-status="done"] { border-left-color: var(--green); }
-.card[data-status="live"] { border-left-color: var(--amber); background: #fffbeb; }
+.card[data-status="live"] { border-left-color: var(--amber); }
 .card[data-status="unattended"] { border-left-color: #e11d48; }
-.card[data-status="cancelled"] { border-left-color: #cbd5e1; background: #f8fafc; color: var(--muted); }
+.card[data-status="cancelled"] { border-left-color: #9ca3af; background: #fafafa; cursor: default; opacity: 0.85; }
 .card[data-status="cancelled"] .cardClass { text-decoration: line-through; }
-.cardTime { font-weight: 800; font-variant-numeric: tabular-nums; }
-.cardTop { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.cardClass { font-weight: 800; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.kindTag { flex: none; font-size: 11px; font-weight: 800; color: var(--blue); background: var(--blue-soft); border-radius: 6px; padding: 0 5px; }
-.cardMeta { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cardFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 2px; }
-.tag { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+.cardTime { font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cardClass { font-weight: 800; overflow-wrap: anywhere; }
+.cardMeta { color: var(--muted); font-size: 12px; }
+.cardFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+
+.tag { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .tag[data-tone="red"] { background: #fff1f2; color: #be123c; }
-.tag[data-tone="green"] { background: var(--green-soft); color: var(--green); }
+.tag[data-tone="green"] { background: #f1f5f9; color: #64748b; font-weight: 700; }
 .tag[data-tone="amber"] { background: var(--amber-soft); color: var(--amber); }
-.tag[data-tone="muted"] { background: #eef0f3; color: #6b7280; }
-
-@media (min-width: 1100px) {
-  .week {
-    grid-template-columns: 48px repeat(7, minmax(0, 1fr));
-    grid-template-rows: auto repeat(var(--rows), auto);
-    gap: 0 6px;
-    position: relative;
-  }
-  .day, .day[data-empty] { display: contents; }
-  .dayHead { grid-column: var(--col); grid-row: 1; position: relative; z-index: 1; margin-bottom: 6px; padding: 6px 8px; }
-  .dayHead span { display: block; margin-left: 0; }
-  .noLesson { grid-column: var(--col); grid-row: 2; text-align: center; position: relative; z-index: 1; }
-  .slot { grid-column: var(--col); grid-row: var(--row); padding: 6px 0; position: relative; z-index: 1; }
-  .timeLabel {
-    display: block; grid-column: 1; grid-row: var(--row); padding-top: 12px;
-    font-size: 12px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums;
-  }
-  .rowLine { display: block; grid-column: 1 / -1; grid-row: var(--row); border-top: 1px solid var(--line-soft); }
-  .todayCol { display: block; grid-column: var(--col); grid-row: 1 / -1; background: rgba(225, 29, 72, 0.04); border-radius: 12px; margin: 0 -3px; }
-  .cardTime { display: none; }
-}
-
-@media (max-width: 1099px) {
-  .card { grid-template-columns: 92px 1fr; column-gap: var(--space-3); align-items: center; padding: 10px 12px; }
-  .cardTime { grid-row: span 3; font-size: 14px; }
-  .cardTop, .cardMeta, .cardFoot { grid-column: 2; }
-}
 
 .legacyLink { margin: 0; color: var(--muted); font-size: 13px; }
 .legacyLink a { color: var(--red); font-weight: 700; }

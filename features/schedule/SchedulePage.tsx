@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type React from "react";
 import useSWR from "swr";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
 import { swrFetcher } from "@/lib/client/api";
@@ -12,7 +11,7 @@ import { buildRoster } from "./attendance";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { SessionManageDialog } from "./SessionManageDialog";
 import { canManage } from "@/lib/client/roles";
-import { attendanceSummary, buildWeekSessions, sessionStatus, timeRows, weekDays, weekStartOf, type ScheduleData, type StatusKey, type WeekClass, type WeekSession } from "./week";
+import { attendanceSummary, buildWeekSessions, sessionStatus, weekDays, weekStartOf, type ScheduleData, type StatusKey, type WeekClass, type WeekSession } from "./week";
 import s from "./schedule.module.css";
 
 const COUNT_ORDER: [StatusKey, string][] = [
@@ -67,65 +66,54 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   // Tutoring / makeup sessions get their students from makeup plans, so count the real roster.
   const rosterSize = (x: WeekSession) => (x.kind === "regular" ? x.studentCount : buildRoster(x, classes, schedule).length);
 
+  const summaryOf = (x: WeekSession) => attendanceSummary(schedule?.attendanceSessions?.["att_" + x.key]);
+  const weekAbsent = sessions.reduce((n, x) => n + (summaryOf(x)?.absent || 0), 0);
+
   const card = (x: WeekSession) => {
     const st = statusOf(x);
-    const sum = attendanceSummary(schedule?.attendanceSessions?.["att_" + x.key]);
-    const size = rosterSize(x);
-    let foot: React.ReactNode;
-    if (x.cancelled) {
-      foot = (
-        <>
-          <span className={s.tag} data-tone="muted">Nghỉ</span>
-          <span className={s.cardMeta}>{x.makeup ? `Dạy bù ${shortDate(x.makeup.date)} ${x.makeup.start}` : x.cancelReason}</span>
-        </>
-      );
-    } else if (sum) {
-      foot = (
-        <>
-          {sum.absent > 0
-            ? <span className={s.tag} data-tone="red">Vắng {sum.absent}</span>
-            : <span className={s.tag} data-tone="green">Đủ lớp</span>}
-          {sum.late > 0 && <span className={s.tag} data-tone="amber">Muộn {sum.late}</span>}
-          <span className={s.cardMeta}>{sum.total - sum.absent}/{sum.total} HS</span>
-        </>
-      );
-    } else if (st.key === "live") {
-      foot = <><span className={s.tag} data-tone="amber">Đang dạy</span><span className={s.cardMeta}>{size} HS</span></>;
-    } else if (st.key === "unattended") {
-      foot = <><span className={s.tag} data-tone="red">Chưa điểm danh</span><span className={s.cardMeta}>{size} HS</span></>;
-    } else {
-      foot = <span className={s.cardMeta}>{size} HS</span>;
-    }
+    const sum = x.cancelled ? null : summaryOf(x);
     const body = (
       <>
         <span className={s.cardTime}>{x.start}–{x.end}</span>
-        <span className={s.cardTop}>
-          <span className={s.cardClass}>{x.className}</span>
-          {x.kind !== "regular" && <span className={s.kindTag}>{x.kind === "tutoring" ? "Kèm" : "Bù"}</span>}
-        </span>
+        <span className={s.cardClass}>{x.className}</span>
         {x.teacher && <span className={s.cardMeta}>{x.teacher}</span>}
-        <span className={s.cardFoot}>{foot}</span>
+        <span className={s.cardFoot}>
+          <span className={s.pill} data-status={st.key}>{st.label}</span>
+          {x.cancelled ? <span className={s.cardMeta}>{x.cancelReason}</span> : <span className={s.cardMeta}>{rosterSize(x)} HS</span>}
+        </span>
+        {sum && (
+          <span className={s.cardFoot}>
+            {sum.absent > 0
+              ? <span className={s.tag} data-tone="red">Vắng {sum.absent}</span>
+              : <span className={s.tag} data-tone="green">Không ai vắng</span>}
+            {sum.late > 0 && <span className={s.tag} data-tone="amber">Muộn {sum.late}</span>}
+          </span>
+        )}
+        {x.cancelled && x.makeup && <span className={s.cardMeta}>Dạy bù {shortDate(x.makeup.date)} {x.makeup.start}</span>}
       </>
     );
-    const absentText = sum?.absent ? `, vắng ${sum.absent}` : "";
-    const label = `${x.className} ${x.start}–${x.end}, ${st.label}${absentText}`;
-    if (x.cancelled && !isManager) return <div key={x.key} className={s.card} data-status={st.key} aria-label={label}>{body}</div>;
+    if (x.cancelled && !isManager) return <div key={x.key} className={s.card} data-status={st.key}>{body}</div>;
+    if (x.cancelled) {
+      return (
+        <button key={x.key} type="button" className={s.card} data-status={st.key}
+          aria-label={`${x.className} ${x.start}–${x.end}, ${st.label}${sum?.absent ? `, vắng ${sum.absent}` : ""}`} onClick={() => setManage({ key: x.key, mode: "cancelled" })}>
+          {body}
+        </button>
+      );
+    }
     return (
       <button
         key={x.key}
         type="button"
         className={s.card}
         data-status={st.key}
-        aria-label={label}
-        onClick={() => (x.cancelled ? setManage({ key: x.key, mode: "cancelled" }) : setOpenKey(x.key))}
+        aria-label={`${x.className} ${x.start}–${x.end}, ${st.label}${sum?.absent ? `, vắng ${sum.absent}` : ""}`}
+        onClick={() => setOpenKey(x.key)}
       >
         {body}
       </button>
     );
   };
-
-  const rows = timeRows(sessions);
-  const weekAbsent = sessions.reduce((n, x) => n + (attendanceSummary(schedule?.attendanceSessions?.["att_" + x.key])?.absent || 0), 0);
 
   return (
     <div className={s.page}>
@@ -146,7 +134,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
           {COUNT_ORDER.map(([k, label]) => (
             <span key={k} className={s.pill} data-status={k}>{label}: {counts[k] || 0}</span>
           ))}
-          <span className={s.pill} data-status="absent">Lượt vắng: {weekAbsent}</span>
+          <span className={s.pill} data-status="unattended">Lượt vắng: {weekAbsent}</span>
         </div>
       )}
 
@@ -160,33 +148,16 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
       ) : !ready ? (
         <Skeleton lines={6} />
       ) : (
-        <div className={s.week} style={{ "--rows": rows.length } as React.CSSProperties}>
-          {rows.map((t, i) => (
-            <div key={"l" + t} className={s.rowLine} style={{ "--row": i + 2 } as React.CSSProperties} aria-hidden />
-          ))}
-          {rows.map((t, i) => (
-            <div key={"t" + t} className={s.timeLabel} style={{ "--row": i + 2 } as React.CSSProperties} aria-hidden>{t}</div>
-          ))}
-          {days.map((d, di) => {
+        <div className={s.week}>
+          {days.map((d) => {
             const list = sessions.filter((x) => x.date === d.date);
             const isToday = d.date === today;
-            const col = { "--col": di + 2 } as React.CSSProperties;
             return (
-              <section key={d.date} className={s.day} style={col} data-today={isToday || undefined} data-empty={list.length === 0 || undefined}>
-                {isToday && <div className={s.todayCol} aria-hidden />}
+              <section key={d.date} className={s.day} data-today={isToday || undefined} data-empty={list.length === 0 || undefined}>
                 <h2 className={s.dayHead}>
                   {d.label} <span>{shortDate(d.date)}{isToday ? " · Hôm nay" : ""}</span>
                 </h2>
-                {list.length === 0 && <p className={s.noLesson}>Không có lớp</p>}
-                {rows.map((t, i) => {
-                  const inSlot = list.filter((x) => x.start === t);
-                  if (!inSlot.length) return null;
-                  return (
-                    <div key={t} className={s.slot} style={{ "--row": i + 2 } as React.CSSProperties}>
-                      {inSlot.map(card)}
-                    </div>
-                  );
-                })}
+                {list.length ? list.map(card) : <p className={s.noLesson}>Không có lớp</p>}
               </section>
             );
           })}

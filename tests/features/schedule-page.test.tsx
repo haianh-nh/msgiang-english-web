@@ -169,7 +169,6 @@ describe("SchedulePage", () => {
     const card = (await screen.findAllByRole("button", { name: /G3\.1 17:30.*vắng 1/ }))[0];
     expect(within(card).getByText("Vắng 1")).toBeTruthy();
     expect(within(card).getByText("Muộn 1")).toBeTruthy();
-    expect(within(card).getByText("2/3 HS")).toBeTruthy();
     expect(screen.getByText("Lượt vắng: 1")).toBeTruthy();
   });
 
