@@ -160,7 +160,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
 
       {isManager && (
         <p className={s.legacyLink}>
-          Bấm vào buổi học để điểm danh hoặc cho nghỉ; bấm buổi đã nghỉ để xếp dạy bù. Lớp học kèm và xếp học bù: tạm dùng <a href="/index-v15.html">giao diện cũ</a>.
+          Bấm vào buổi học để điểm danh hoặc cho nghỉ; bấm buổi đã nghỉ để xếp dạy bù. Xếp học bù và lớp học kèm ở mục <a href="/hoc-bu">Học bù</a>.
         </p>
       )}
 

@@ -88,7 +88,7 @@ export function pendingRows(st: MakeupState, month = ""): PendingRow[] {
     .filter((a) => !!st.students?.[a.studentId])
     .map((a) => ({
       absence: a, studentName: n.student(a.studentId), sourceClassName: n.cls(a.sourceClassId),
-      month: absenceMonth(a), label: a.sourceSessionLabel || labelOfKey(a.sourceSessionKey),
+      month: absenceMonth(a), label: labelOfKey(a.sourceSessionKey) || a.sourceSessionLabel || "",
     }))
     .sort((x, y) => String(x.absence.sourceSessionKey || "").split("|")[1]?.localeCompare(String(y.absence.sourceSessionKey || "").split("|")[1] || "") || x.sourceClassName.localeCompare(y.sourceClassName, "vi", { numeric: true }) || x.studentName.localeCompare(y.studentName, "vi"));
 }
