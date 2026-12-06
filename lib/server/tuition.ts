@@ -282,7 +282,10 @@ export async function computeTuitionMonth(monthKey: string): Promise<TuitionMont
 
   const previousDebtByStudent: Record<string, { total: number; months: any[] }> = {};
   for (const row of priorStatuses) {
-    const hasCharge = !!row.snapshot || !!row.message_sent || materialAmount(row) > 0;
+    // A month is owed only once its invoice was sent (or a material fee was set). A stored
+    // snapshot alone is not enough: "Đã nộp" then "Bỏ nộp" leaves one behind, and that
+    // used to turn an invoice nobody sent into old debt.
+    const hasCharge = !!row.message_sent || materialAmount(row) > 0;
     if (!hasCharge) continue;
     const amount = snapshotAmount(row);
     if (amount <= 0) continue;

@@ -31,3 +31,6 @@ students deleted from the system and are not billed (same as before).
   with a checkbox to include old debt (bulk API: includeArrears, default false).
 - Parent message: the total line uses plain Vietnamese letters (the old "mathematical bold" letters with loose accents
   broke on many phones/Zalo).
+- A month counts as old debt only when its invoice was sent or it has a material fee. A bare stored snapshot (left by
+  "Đã nộp" then "Bỏ nộp") no longer turns an invoice nobody sent into debt (one such row existed: a test on 06/12).
+- Checked: yearly "Đã thu" July 93.030.000đ / August 90.940.000đ = stored invoices of paid rows.

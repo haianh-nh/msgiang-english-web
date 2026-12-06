@@ -57,6 +57,12 @@ describe("tuition month", () => {
     expect(r.classId).toBe("c1");
   });
 
+  it("a month that was paid then un-paid, never sent, is not old debt", async () => {
+    tables.official_tuition_status.push({ student_id: "s1", month_key: "2026-09", paid: false, message_sent: false, material_fee: 0, snapshot: { amount: 630000, currentAmount: 630000 } });
+    const r = (await computeTuitionMonth("2026-12")).rollups.s1;
+    expect(r.arrearsMonths.map((x: any) => x.monthKey)).toEqual(["2026-10", "2026-11"]);
+  });
+
   it("a student whose billing starts later is listed with 0 lessons; ended classes are left out", async () => {
     const m = await computeTuitionMonth("2026-12");
     expect(m.rollups.s2).toMatchObject({ billingEligible: false, plannedSessions: 0, amount: 0 });
