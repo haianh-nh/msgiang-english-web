@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { LoginForm, safeNext } from "@/features/auth/LoginForm";
+import { LoginForm } from "@/features/auth/LoginForm";
+import { safeNext } from "@/lib/client/safe-next";
 import s from "@/features/auth/auth.module.css";
 import { getSessionUser } from "@/lib/server/session";
 

@@ -3,13 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui";
 import { apiPost, ApiError } from "@/lib/client/api";
+import { safeNext } from "@/lib/client/safe-next";
 import s from "./auth.module.css";
 
-/** Only allow same-site paths as a post-login destination. */
-export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  return next;
-}
+export { safeNext };
 
 export function LoginForm({ next }: { next: string | null }) {
   const [error, setError] = useState("");
