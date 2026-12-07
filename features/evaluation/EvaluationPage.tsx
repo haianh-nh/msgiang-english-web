@@ -193,7 +193,7 @@ function ImageDialog({ target, month, ev, onClose }: { target: Target; month: st
         {url && <a className={s.download} href={url} download={fileName}>Tải ảnh PNG</a>}
       </>}>
       {url ? <img className={s.preview} src={url} alt={`Ảnh đánh giá ${target.studentName}`} /> : <p className={dangerClass}>Trình duyệt không tạo được ảnh.</p>}
-      <p className={s.hint}>Tải ảnh về rồi gửi phụ huynh qua Zalo. Nhận xét quá dài sẽ được rút gọn bằng “…” trên ảnh.</p>
+      <p className={s.hint}>Tải ảnh về rồi gửi phụ huynh qua Zalo. Ảnh dọc cho dễ xem trên điện thoại; nhận xét dài sẽ tự thu nhỏ chữ, mục nào để trống thì không hiện.</p>
     </Dialog>
   );
 }

@@ -33,3 +33,39 @@ describe("evaluation derive", () => {
     expect(wrapLines(measure, "ngắn", 8, 2)).toEqual(["ngắn"]);
   });
 });
+
+describe("evaluation image fitting", async () => {
+  const { fitComments, commentBlocks, levelOf, BODY_SIZES } = await import("@/features/evaluation/image");
+  const measure = (t: string, px: number) => t.length * px * 0.5; // monospace-ish
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `từ${i}`).join(" ");
+
+  it("keeps the largest size for short comments", () => {
+    const r = fitComments(measure, [{ title: "Tổng quan", text: "Con ngoan." }], 900, 600);
+    expect(r.size).toBe(BODY_SIZES[0]);
+    expect(r.cut).toBe(false);
+  });
+  it("shrinks the font before cutting anything", () => {
+    const r = fitComments(measure, [{ title: "A", text: words(300) }], 900, 1000);
+    expect(r.size).toBeLessThan(BODY_SIZES[0]);
+    expect(r.cut).toBe(false);
+    expect(r.height).toBeLessThanOrEqual(1000);
+  });
+  it("only cuts at the smallest size, keeps every block visible and inside the space", () => {
+    const blocks = ["A", "B", "C", "D"].map((title, i) => ({ title, text: words(i === 0 ? 900 : 60) }));
+    const r = fitComments(measure, blocks, 900, 700);
+    expect(r.cut).toBe(true);
+    expect(r.size).toBe(BODY_SIZES[BODY_SIZES.length - 1]);
+    expect(r.height).toBeLessThanOrEqual(700);
+    expect(r.blocks.every((b) => b.lines.length >= 2)).toBe(true);
+    expect(r.blocks[0].lines.at(-1)!.endsWith("…")).toBe(true);
+    expect(r.blocks[0].lines.length).toBeGreaterThan(r.blocks[1].lines.length);
+  });
+  it("skips empty comments; all empty shows one placeholder", () => {
+    const base = { studentId: "s", monthKey: "2026-12", status: "draft" as const, scores: {}, comment: "Tốt", strengths: "", improvements: " ", suggestion: "Đọc thêm" };
+    expect(commentBlocks(base).map((b) => b.title)).toEqual(["Tổng quan", "Gợi ý phụ huynh"]);
+    expect(commentBlocks({ ...base, comment: "", suggestion: "" })).toHaveLength(1);
+  });
+  it("level words", () => {
+    expect([1, 2, 3, 4, 5].map(levelOf)).toEqual(["Cần hỗ trợ thêm", "Đang tiến bộ", "Khá", "Tốt", "Rất tốt"]);
+  });
+});
