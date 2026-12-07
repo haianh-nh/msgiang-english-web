@@ -93,3 +93,7 @@
     box-shadow: var(--shadow-lg); padding: var(--space-3);
   }
 }
+.navLink, .bottomLink { position: relative; }
+.navBadge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--red); color: #fff; font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
+.navLink[aria-current="page"] .navBadge { background: #fff; color: var(--red); }
+.bottomLink .navBadge { position: absolute; top: 2px; right: 18%; margin: 0; }

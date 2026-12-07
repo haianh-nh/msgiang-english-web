@@ -13,14 +13,25 @@ async function shape(rows: any[]) {
   })));
 }
 
-/** Admin: pending ones of everyone. Staff: their own, newest first. */
-export async function GET() {
+/** Admin: pending ones of everyone (`?status=all`: every request, newest first; `?view=count`: just
+ * the number waiting). Staff: their own, newest first. */
+export async function GET(req: NextRequest) {
   const { user, response } = await requireUser();
   if (response) return response;
   const sb = supabaseAdmin();
   const select = "*, official_teachers(name)";
+  const params = req?.nextUrl?.searchParams;
+  if (params?.get("view") === "count") {
+    if (!isAdmin(user)) return NextResponse.json({ ok: true, pending: 0 });
+    const { count, error } = await sb.from("official_reimbursements").select("id", { count: "exact", head: true }).eq("status", "pending");
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true, pending: count || 0 });
+  }
   if (isAdmin(user)) {
-    const { data, error } = await sb.from("official_reimbursements").select(select).eq("status", "pending").order("created_at", { ascending: true });
+    const all = params?.get("status") === "all";
+    let query = sb.from("official_reimbursements").select(select);
+    if (!all) query = query.eq("status", "pending");
+    const { data, error } = await query.order("created_at", { ascending: !all }).limit(300);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, items: await shape(data || []) });
   }

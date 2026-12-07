@@ -9,7 +9,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase", () => ({ supabaseAdmin: () => fake.client }));
 vi.mock("@/lib/auth", () => ({ requireUser: async () => ({ user }) }));
 import { DELETE, PATCH } from "@/app/api/reimbursements/[id]/route";
-import { POST } from "@/app/api/reimbursements/route";
+import { GET, POST } from "@/app/api/reimbursements/route";
+import { has } from "../helpers/fake-supabase";
 
 const ctx = { params: Promise.resolve({ id: "r1" }) };
 const patch = (b: unknown) => PATCH(new Request("http://x", { method: "PATCH", body: JSON.stringify(b) }) as any, ctx);
@@ -45,6 +46,18 @@ describe("reimbursements", () => {
     world([], "approved");
     expect((await patch({ action: "approve" })).status).toBe(409);
   });
+  it("Admin: a count of pending requests for the badge, and the full history on request", async () => {
+    answer = (c) => (c.table === "official_reimbursements" ? { data: [], count: 3 } : { data: null });
+    const n = await (await GET({ nextUrl: new URL("http://x/api/reimbursements?view=count") } as any)).json();
+    expect(n).toMatchObject({ pending: 3 });
+    expect(has(fake.calls[0], "eq", "status", "pending")).toBe(true);
+    fake = fakeSupabase((c) => answer(c));
+    await GET({ nextUrl: new URL("http://x/api/reimbursements?status=all") } as any);
+    expect(has(fake.calls[0], "eq", "status")).toBe(false);
+    user = { id: "u1", roles: ["teacher"] };
+    expect(await (await GET({ nextUrl: new URL("http://x/api/reimbursements?view=count") } as any)).json()).toMatchObject({ pending: 0 });
+  });
+
   it("only Admin approves", async () => {
     user = { id: "u1", roles: ["teacher", "manager"] };
     world([]);

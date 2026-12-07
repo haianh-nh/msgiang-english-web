@@ -34,3 +34,20 @@
 .copyRow { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line-soft); }
 .copyRow b { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .receipt { max-width: 100%; max-height: 50vh; display: block; margin: 0 auto; border-radius: 8px; }
+.monthLabel { margin: 2px 0 0; color: var(--muted); font-size: 15px; font-weight: 800; }
+.monthNav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.reqBtn { position: relative; }
+.count { position: absolute; top: -8px; right: -8px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button[aria-pressed="true"] { background: var(--red); color: #fff; }
+.slip { display: grid; gap: 12px; }
+.slipHead { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding-bottom: 10px; border-bottom: 2px solid var(--text); }
+.slipHead b { display: block; font-size: 16px; letter-spacing: .02em; }
+.slipHead span { color: var(--muted); font-weight: 700; }
+.slipRate { text-align: right; font-size: 13px; color: var(--muted); font-weight: 700; }
+.slipTable { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.slipTable td { padding: 8px 6px; border-bottom: 1px solid var(--line-soft); }
+.slipTable td:nth-child(2) { color: var(--muted); }
+.slipTable td.num { text-align: right; white-space: nowrap; }
+.slipTotal td { font-weight: 800; font-size: 16px; border-top: 2px solid var(--text); border-bottom: 0; }
+.slip details summary { cursor: pointer; font-weight: 700; color: var(--muted); }
