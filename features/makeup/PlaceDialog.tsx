@@ -3,7 +3,8 @@
 import { useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { Button, Skeleton } from "@/components/ui";
-import { apiPost, ApiError, swrFetcher } from "@/lib/client/api";
+import { apiPost, ApiError, clashOf, swrFetcher } from "@/lib/client/api";
+import { ClashNotice } from "@/components/ui/ClashNotice";
 import type { SessionUser } from "@/lib/client/roles";
 import { addDaysYmd, vnDateLabel } from "@/lib/client/vn-time";
 import type { TeacherLike } from "@/features/overview/derive";
@@ -23,6 +24,7 @@ export function PlaceDialog({ items, user, today, nowMs, onClose, onDone }: Prop
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const [clash, setClash] = useState<ReturnType<typeof clashOf>>(null);
 
   const ws = weekStartOf(date || today);
   const classesQ = useSWR<{ classes: WeekClass[]; teachers: TeacherLike[] }>("/api/classes", swrFetcher as any);
@@ -65,6 +67,7 @@ export function PlaceDialog({ items, user, today, nowMs, onClose, onDone }: Prop
       });
       onDone(`Đã xếp ${items.length} học sinh vào ${x.className} (${vnDateLabel(x.date)} ${x.start}).`);
     } catch (e) {
+      setClash(clashOf(e));
       setError(e instanceof ApiError ? e.message : "Không xếp được học bù, thử lại.");
     } finally {
       busyRef.current = false;
@@ -111,6 +114,7 @@ export function PlaceDialog({ items, user, today, nowMs, onClose, onDone }: Prop
           )}
         </div>
         {error && <p className={s.error} role="alert">{error}</p>}
+        <div style={{ padding: "0 20px" }}><ClashNotice clash={clash} /></div>
         <footer className={s.dialogFoot}>
           <Button variant="ghost" type="button" onClick={onClose} disabled={busy}>Hủy</Button>
           <Button type="button" disabled={!chosen || busy} onClick={() => chosen && confirm(chosen.x)}>

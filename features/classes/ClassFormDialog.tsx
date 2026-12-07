@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
+import { ClashNotice } from "@/components/ui/ClashNotice";
 import { Dialog, Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
-import { apiPatch, apiPost } from "@/lib/client/api";
+import { apiPatch, apiPost, clashOf } from "@/lib/client/api";
 import { addDaysYmd } from "@/lib/client/vn-time";
 import { useAction } from "@/lib/client/use-action";
 import { CLASS_TIME_SLOTS } from "@/features/schedule/SessionManageDialog";
@@ -33,6 +34,9 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
   const [note, setNote] = useState(mode === "edit" ? source?.note || "" : "");
   const [picked, setPicked] = useState<Set<string>>(new Set((source?.students || []).map((x) => x.id)));
   const act = useAction();
+  const [clash, setClash] = useState<ReturnType<typeof clashOf>>(null);
+  // A confirmed clash only covers the form as it was; any change asks again.
+  useEffect(() => setClash(null), [teacherId, taId, rows, count, startDate]);
 
   const active = rows.slice(0, count);
   const effectiveStart = startDate || (mode === "edit" ? today : firstDateOn(active.map((r) => r.day), today));
@@ -50,18 +54,24 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
     const schedules = active.map((r) => ({ day: r.day, start: r.start, end: r.end }));
     if (mode === "promote" && !picked.size) return act.setError("Chọn ít nhất 1 học sinh để chuyển lên lớp mới.");
     let newId: string | undefined;
+    const confirmTeacherConflicts = clash?.kind === "teacher";
     const ok = await act.run(async () => {
-      if (mode === "create") {
-        const data: any = await apiPost("/api/classes", { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules });
-        newId = data?.class?.id;
-      } else if (mode === "edit") {
-        await apiPatch(`/api/classes/${encodeURIComponent(source!.id)}`, { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules });
-      } else {
-        const data: any = await apiPost("/api/classes/transfer", {
-          sourceClassId: source!.id, name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart,
-          oldEndDate: addDaysYmd(effectiveStart, -1), schedules, studentIds: [...picked],
-        });
-        newId = data?.newClass?.id;
+      try {
+        if (mode === "create") {
+          const data: any = await apiPost("/api/classes", { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts });
+          newId = data?.class?.id;
+        } else if (mode === "edit") {
+          await apiPatch(`/api/classes/${encodeURIComponent(source!.id)}`, { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts });
+        } else {
+          const data: any = await apiPost("/api/classes/transfer", {
+            sourceClassId: source!.id, name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart,
+            oldEndDate: addDaysYmd(effectiveStart, -1), schedules, studentIds: [...picked],
+          });
+          newId = data?.newClass?.id;
+        }
+      } catch (e) {
+        setClash(clashOf(e));
+        throw e;
       }
     }, "Không lưu được lớp, thử lại.");
     if (!ok) return;
@@ -76,9 +86,10 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
       footer={<>
         <Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Hủy</Button>
         <Button type="button" onClick={submit} disabled={act.busy}>
-          {act.busy ? "Đang lưu…" : mode === "create" ? "Tạo lớp" : mode === "edit" ? "Lưu thay đổi" : "Tạo lớp mới & chuyển lớp"}
+          {act.busy ? "Đang lưu…" : clash?.kind === "teacher" ? "Vẫn lưu dù trùng giờ" : mode === "create" ? "Tạo lớp" : mode === "edit" ? "Lưu thay đổi" : "Tạo lớp mới & chuyển lớp"}
         </Button>
       </>}>
+      <ClashNotice clash={clash} />
       {mode === "promote" && (
         <p className={noticeClass}>Tạo lớp mới cho kỳ tiếp theo. Lớp {source?.name} sẽ kết thúc vào ngày trước ngày bắt đầu lớp mới và chuyển xuống “Lớp đã học”; điểm danh, đánh giá và lịch sử vẫn được giữ.</p>
       )}

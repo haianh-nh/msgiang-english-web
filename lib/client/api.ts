@@ -1,8 +1,16 @@
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(message: string, public status: number, public data: any = {}) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** Time clashes the server reported: teacher clashes can be confirmed, student clashes cannot. */
+export function clashOf(e: unknown): { kind: "teacher" | "student"; lines: string[] } | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null;
+  const code = e.data?.code;
+  if (code !== "teacher_conflict" && code !== "student_conflict") return null;
+  return { kind: code === "teacher_conflict" ? "teacher" : "student", lines: Array.isArray(e.data?.conflicts) ? e.data.conflicts.map(String) : [] };
 }
 
 // A 401 from these endpoints is a form error (wrong password), not an expired session.
@@ -22,7 +30,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   if (res.status === 401 && !NO_REDIRECT_ON_401.some((p) => path.startsWith(p)) && typeof window !== "undefined") {
     window.location.assign("/login?next=" + encodeURIComponent(window.location.pathname));
   }
-  throw new ApiError(message, res.status);
+  throw new ApiError(message, res.status, body);
 }
 
 export const apiGet = <T = unknown>(path: string) => request<T>(path, { method: "GET" });

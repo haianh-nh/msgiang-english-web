@@ -3,6 +3,7 @@ import { requireUser, canManage } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getSettings } from "@/lib/settings";
 import { teacherForUser } from "@/lib/classes";
+import { STUDENT_CONFLICT, studentClashes } from "@/lib/server/conflicts";
 
 function monthFromSessionKey(key: any) {
   const parts = String(key || "").split("|");
@@ -255,6 +256,19 @@ export async function POST(req: NextRequest) {
     const me = String(teacher?.id || "");
     if (!me || (String(targetClass.teacher_id || "") !== me && String(targetClass.assistant_teacher_id || "") !== me)) {
       return NextResponse.json({ error: "Không có quyền xếp học bù vào lớp này" }, { status: 403 });
+    }
+  }
+
+  if (items.length) {
+    const [, tDate, , tTime] = targetSessionKey.split("|");
+    const [tStart, tEnd] = String(tTime || "").split("-");
+    try {
+      const clashes = await studentClashes(items.map((item: any) => item.studentId), tDate, tStart, tEnd, targetSessionKey);
+      if (clashes.length) {
+        return NextResponse.json({ error: "Có học sinh bị trùng giờ với buổi học khác.", code: STUDENT_CONFLICT, conflicts: clashes }, { status: 409 });
+      }
+    } catch (e: any) {
+      return NextResponse.json({ error: e.message || "Không kiểm tra được lịch trùng" }, { status: 500 });
     }
   }
 

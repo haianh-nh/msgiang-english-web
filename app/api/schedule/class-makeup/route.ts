@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { checkMakeupSlot } from "@/lib/server/attendance-guard";
+import { describeDateConflicts, staffNames, TEACHER_CONFLICT, teacherLessonsOn } from "@/lib/server/conflicts";
 
 export async function POST(req: NextRequest) {
   const { user, response } = await requireUser();
@@ -25,6 +26,16 @@ export async function POST(req: NextRequest) {
   if (cancelErr) return NextResponse.json({ error: cancelErr.message }, { status: 500 });
   if (!cancel || String(cancel.class_id) !== String(body.classId)) {
     return NextResponse.json({ error: "Chỉ xếp dạy bù cho buổi đã cho nghỉ của chính lớp này." }, { status: 409 });
+  }
+
+  if (!body.confirmTeacherConflicts) {
+    try {
+      const names = await staffNames([teacherId]);
+      const conflicts = describeDateConflicts(await teacherLessonsOn([teacherId], slot.date, names), slot.start, slot.end, String(body.classId));
+      if (conflicts.length) return NextResponse.json({ error: "Giáo viên bị trùng giờ với buổi khác.", code: TEACHER_CONFLICT, conflicts }, { status: 409 });
+    } catch (e: any) {
+      return NextResponse.json({ error: e.message || "Không kiểm tra được lịch trùng" }, { status: 500 });
+    }
   }
 
   // Moving a makeup lesson that was already taught would leave its attendance on a lesson that no longer exists.

@@ -3,6 +3,7 @@ import { requireUser, canManage, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { ensureTeacherByName, fetchClassesV48, fetchTeachersV48, gradeOf, normalizeScheduleInput, scheduleOverlapError, toV48Class } from "@/lib/classes";
 import { CLASS_WITH_RELATIONS_SELECT } from "@/lib/db-selects";
+import { staffNames, TEACHER_CONFLICT, weeklyTeacherConflicts } from "@/lib/server/conflicts";
 
 async function teacherRefFromIdOrName(id: any, name: any): Promise<any> {
   const supabase = supabaseAdmin();
@@ -67,6 +68,16 @@ export async function POST(req: NextRequest) {
   const scheduleProblem = scheduleOverlapError(schedules);
   if (scheduleProblem) return NextResponse.json({ error: scheduleProblem }, { status: 400 });
 
+  const startDate = body.startDate || body.start_date || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10); // Vietnam today
+  if (!body.confirmTeacherConflicts) {
+    const staff = [teacher?.id, assistant?.id].map((x) => String(x || "")).filter(Boolean);
+    const conflicts = await weeklyTeacherConflicts({
+      teacherIds: staff, startDate, names: await staffNames(staff),
+      slots: schedules.map((s: any) => ({ day: Number(s.day_of_week), start: String(s.start_time).slice(0, 5), end: String(s.end_time).slice(0, 5) })),
+    });
+    if (conflicts.length) return NextResponse.json({ error: "Giáo viên bị trùng giờ với lớp khác.", code: TEACHER_CONFLICT, conflicts }, { status: 409 });
+  }
+
   const { data: klass, error } = await supabase
     .from("official_classes")
     .insert({
@@ -75,7 +86,7 @@ export async function POST(req: NextRequest) {
       teacher_id: teacher?.id || null,
       assistant_teacher_id: assistant?.id || null,
       assistant_name: assistant?.name || String(body.assistantName || body.ta || "").trim() || null,
-      start_date: body.startDate || body.start_date || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), // Vietnam today
+      start_date: startDate,
       status: "active",
       note: body.note || null,
     })

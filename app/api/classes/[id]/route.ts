@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { ensureTeacherByName, gradeOf, normalizeScheduleInput, scheduleOverlapError, toV48Class } from "@/lib/classes";
 import { CLASS_WITH_RELATIONS_SELECT } from "@/lib/db-selects";
 import { verifyPassword } from "@/lib/password";
+import { staffNames, TEACHER_CONFLICT, weeklyTeacherConflicts } from "@/lib/server/conflicts";
 
 function scheduleSignature(schedules: any[] = []) {
   return normalizeScheduleInput(schedules)
@@ -102,6 +103,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   let normalizedSchedules: any[] | null = null;
+  let scheduleWasChanged = false;
   if (Array.isArray(body.schedules)) {
     normalizedSchedules = normalizeScheduleInput(body.schedules);
     if (!normalizedSchedules.length) {
@@ -120,6 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (oldScheduleError) return NextResponse.json({ error: oldScheduleError.message }, { status: 500 });
 
     const scheduleChanged = scheduleSignature(oldSchedules || []) !== scheduleSignature(normalizedSchedules);
+    scheduleWasChanged = scheduleChanged;
     if (scheduleChanged) {
       const { data: plans, error: planError } = await supabase
         .from("official_makeup_plans")
@@ -136,6 +139,23 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         }, { status: 409 });
       }
     }
+  }
+
+  // Only warn about what this edit changes, so editing a note does not re-raise an accepted clash.
+  const staffChanged = String(nextTeacherId || "") !== String(current.teacher_id || "") || String(nextAssistantTeacherId || "") !== String(current.assistant_teacher_id || "");
+  if (!body.confirmTeacherConflicts && (staffChanged || scheduleWasChanged)) {
+    let slots = normalizedSchedules;
+    if (!slots) {
+      const { data: cur } = await supabase.from("official_class_schedules").select("day_of_week,start_time,end_time").eq("class_id", id);
+      slots = cur || [];
+    }
+    const staff = [nextTeacherId, nextAssistantTeacherId].map((x) => String(x || "")).filter(Boolean);
+    const conflicts = await weeklyTeacherConflicts({
+      teacherIds: staff, excludeClassId: id, names: await staffNames(staff),
+      startDate: update.start_date || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10),
+      slots: slots.map((s: any) => ({ day: Number(s.day_of_week), start: String(s.start_time).slice(0, 5), end: String(s.end_time).slice(0, 5) })),
+    });
+    if (conflicts.length) return NextResponse.json({ error: "Giáo viên bị trùng giờ với lớp khác.", code: TEACHER_CONFLICT, conflicts }, { status: 409 });
   }
 
   const { error } = await supabase.from("official_classes").update(update).eq("id", id);

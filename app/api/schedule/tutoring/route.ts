@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage, hasRole } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { teacherForUser } from "@/lib/classes";
+import { describeDateConflicts, staffNames, STUDENT_CONFLICT, studentClashes, TEACHER_CONFLICT, teacherLessonsOn } from "@/lib/server/conflicts";
 
 const DAY_BY_DATE = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -189,6 +190,21 @@ export async function POST(req: NextRequest) {
   if (assistantError) return NextResponse.json({ error: assistantError.message }, { status: 500 });
   if (assistantTeacherId && (!assistant?.id || String(assistant.status || "active") === "inactive")) {
     return NextResponse.json({ error: "TA không còn hoạt động hoặc không tồn tại" }, { status: 409 });
+  }
+
+  // A student cannot be in two lessons at once; a teacher can be confirmed (combined lessons).
+  try {
+    const studentProblems = await studentClashes(found.map((a: any) => String(a.student_id)), date, start, end);
+    if (studentProblems.length) {
+      return NextResponse.json({ error: "Có học sinh bị trùng giờ với buổi học khác.", code: STUDENT_CONFLICT, conflicts: studentProblems }, { status: 409 });
+    }
+    if (!body.confirmTeacherConflicts) {
+      const staff = [teacherId, assistantTeacherId || ""].filter(Boolean);
+      const conflicts = describeDateConflicts(await teacherLessonsOn(staff, date, await staffNames(staff)), start, end);
+      if (conflicts.length) return NextResponse.json({ error: "Giáo viên bị trùng giờ với buổi khác.", code: TEACHER_CONFLICT, conflicts }, { status: 409 });
+    }
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "Không kiểm tra được lịch trùng" }, { status: 500 });
   }
 
   let createdClassId = "";

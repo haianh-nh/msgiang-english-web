@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
-import { apiDelete, apiPost, ApiError } from "@/lib/client/api";
+import { apiDelete, apiPost, ApiError, clashOf } from "@/lib/client/api";
+import { ClashNotice } from "@/components/ui/ClashNotice";
 import { canTuition, type SessionUser } from "@/lib/client/roles";
 import { addDaysYmd, vnDateLabel, weekdayOf } from "@/lib/client/vn-time";
 import { sessionLabel } from "./attendance";
@@ -30,6 +31,8 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
   const [editingMakeup, setEditingMakeup] = useState(false);
   const [confirm, setConfirm] = useState<"" | "reopen" | "dropMakeup">("");
   const [error, setError] = useState("");
+  const [clash, setClash] = useState<ReturnType<typeof clashOf>>(null);
+
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -56,6 +59,9 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // A confirmed clash only covers the slot it was shown for.
+  useEffect(() => setClash(null), [form.date, form.slot, form.teacherId]);
+
   async function run(action: () => Promise<unknown>, message: string) {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -65,6 +71,7 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
       await action();
       onDone(message);
     } catch (e) {
+      setClash(clashOf(e));
       setError(e instanceof ApiError ? e.message : "Không thực hiện được, thử lại.");
     } finally {
       busyRef.current = false;
@@ -88,6 +95,7 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
       () => apiPost("/api/schedule/class-makeup", {
         sourceSessionKey: session.key, classId: session.classId, date: form.date, day: dayKeyOfWeekday(weekdayOf(form.date)),
         start, end, reason: form.reason, teacherId: form.teacherId, teacherName,
+        confirmTeacherConflicts: clash?.kind === "teacher",
       }),
       `Đã lưu lịch dạy bù ${vnDateLabel(form.date)} ${start}–${end}.`,
     );
@@ -162,6 +170,7 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
         </div>
 
         {error && <p className={s.error} role="alert">{error}</p>}
+        <div style={{ padding: "0 20px" }}><ClashNotice clash={clash} /></div>
 
         <footer className={s.dialogFoot}>
           {mode === "cancel" ? (
@@ -172,7 +181,7 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
           ) : editingMakeup ? (
             <>
               <Button variant="ghost" type="button" onClick={() => setEditingMakeup(false)} disabled={busy}>Quay lại</Button>
-              <Button type="button" onClick={saveMakeup} disabled={busy}>{busy ? "Đang lưu…" : "Lưu lịch dạy bù"}</Button>
+              <Button type="button" onClick={saveMakeup} disabled={busy}>{busy ? "Đang lưu…" : clash?.kind === "teacher" ? "Vẫn lưu dù trùng giờ" : "Lưu lịch dạy bù"}</Button>
             </>
           ) : (
             <>

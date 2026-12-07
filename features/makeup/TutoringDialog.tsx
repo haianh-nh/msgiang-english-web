@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
-import { apiPost, ApiError } from "@/lib/client/api";
+import { ClashNotice } from "@/components/ui/ClashNotice";
+import { apiPost, ApiError, clashOf } from "@/lib/client/api";
 import { matches, monthLabel, type PendingRow } from "./derive";
 import s from "./makeup.module.css";
 
@@ -16,6 +17,8 @@ export function TutoringDialog({ pending, teachers, today, onClose, onDone }: Pr
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const [clash, setClash] = useState<ReturnType<typeof clashOf>>(null);
+  useEffect(() => setClash(null), [f.teacherId, f.taId, f.date, f.start, f.end, picked]);
   const active = teachers.filter((t) => t.status !== "inactive");
   const shown = pending.filter((r) => matches(query, r.studentName, r.sourceClassName, r.label, monthLabel(r.month)));
 
@@ -34,9 +37,11 @@ export function TutoringDialog({ pending, teachers, today, onClose, onDone }: Pr
     try {
       await apiPost("/api/schedule/tutoring", {
         name: f.name.trim(), teacherId: f.teacherId, assistantTeacherId: f.taId, date: f.date, start: f.start, end: f.end, absenceIds: [...picked],
+        confirmTeacherConflicts: clash?.kind === "teacher",
       });
       onDone(`Đã tạo lớp học kèm ${f.name.trim()} với ${picked.size} học sinh.`);
     } catch (e) {
+      setClash(clashOf(e));
       setError(e instanceof ApiError ? e.message : "Không tạo được lớp học kèm, thử lại.");
     } finally {
       busyRef.current = false;
@@ -104,9 +109,10 @@ export function TutoringDialog({ pending, teachers, today, onClose, onDone }: Pr
           </ul>
         </div>
         {error && <p className={s.error} role="alert">{error}</p>}
+        <div style={{ padding: "0 20px" }}><ClashNotice clash={clash} /></div>
         <footer className={s.dialogFoot}>
           <Button variant="ghost" type="button" onClick={onClose} disabled={busy}>Hủy</Button>
-          <Button type="button" onClick={submit} disabled={busy}>{busy ? "Đang tạo…" : "Tạo lớp học kèm"}</Button>
+          <Button type="button" onClick={submit} disabled={busy}>{busy ? "Đang tạo…" : clash?.kind === "teacher" ? "Vẫn tạo dù trùng giờ" : "Tạo lớp học kèm"}</Button>
         </footer>
       </div>
     </div>
