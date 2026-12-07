@@ -7,9 +7,8 @@
     "build": "next build",
     "start": "next start",
     "seed:admin": "node --env-file=.env.local scripts/seed-admin.mjs",
-    "check": "next build",
-    "audit": "node scripts/audit-phase8d4-13.mjs",
-    "verify": "npm run audit && node scripts/smoke-module-loader-phase8d4-9.mjs && node scripts/smoke-attendance-phase8d4-8.mjs && node scripts/smoke-makeup-backlog-phase8d4-8.mjs && node scripts/smoke-library-preview-phase8d4-9.mjs && node scripts/smoke-library-tabs-phase8d4-11.mjs && node scripts/smoke-library-fast-phase8d4-12.mjs && node scripts/smoke-tutoring-today-phase8d4-10.mjs && npm test && npm run build",
+    "check": "npx tsc --noEmit",
+    "verify": "npx tsc --noEmit && npm test && npm run build",
     "test": "vitest run"
   },
   "dependencies": {

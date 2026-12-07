@@ -52,52 +52,6 @@ export function sanitizeSettingsForUser(settings: any, user: any) {
   return safeSettings;
 }
 
-// Removes billing-only data from saved UI snapshots before it reaches a
-// non-billing account. This protects against stale snapshots created before a
-// user was changed to the receptionist role.
-const BILLING_STATE_KEYS = new Set([
-  "tuitionRollup",
-  "tuitionRollupMonth",
-  "tuitionMessages",
-  "tuitionMode",
-  "tuitionState",
-  "tuitionEnrollment",
-  "tuitionPreview",
-  "tuitionAdjustment",
-  "tuitionRegularStartMonth",
-  "enrollmentStartDate",
-  "payments",
-  "billing",
-  "billingRows",
-  "invoices",
-  "unitPrice",
-  "tuitionFilter",
-  "tuition_per_session",
-  "materialFee",
-  "tuitionAmount",
-  "baseTuition",
-  "currentAmount",
-  "creditAmount",
-  "adjustmentAmount",
-  "paid",
-  "paidAt",
-  "paidBy",
-  "messageSent",
-]);
-
-export function sanitizeStateForUser(payload: any, user: any): any {
-  if (payload == null || canTuition(user)) return payload;
-  if (Array.isArray(payload)) return payload.map((item) => sanitizeStateForUser(item, user));
-  if (typeof payload !== "object") return payload;
-
-  const safe: Record<string, any> = {};
-  for (const [key, value] of Object.entries(payload)) {
-    if (BILLING_STATE_KEYS.has(key)) continue;
-    safe[key] = sanitizeStateForUser(value, user);
-  }
-  return safe;
-}
-
 export async function currentUser() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
