@@ -45,10 +45,10 @@ export function TeachersPage() {
     <div className={s.page}>
       <header className={s.head}>
         <div>
-          <h1>Giáo viên &amp; nhân sự</h1>
-          <p className={s.sub}>{active} đang làm việc · {teachers.length - active} đã nghỉ. Gán lớp ở mục Sửa lớp.</p>
+          <h1>Nhân viên</h1>
+          <p className={s.sub}>{active} đang làm việc, {teachers.length - active} đã nghỉ. Gán lớp ở mục Sửa lớp.</p>
         </div>
-        <Button type="button" onClick={() => setEditing("new")}>+ Thêm nhân sự</Button>
+        <Button type="button" onClick={() => setEditing("new")}>+ Thêm nhân viên</Button>
       </header>
       {flash && <p className={s.flash} role="status">{flash}</p>}
 
@@ -74,14 +74,14 @@ export function TeachersPage() {
         </label>
       </div>
 
-      {tq.error ? <ErrorState message={(tq.error as Error).message} onRetry={() => tq.mutate()} /> : !tq.data ? <Skeleton lines={4} /> : !shown.length ? <EmptyState text="Không có nhân sự nào khớp." /> : (
+      {tq.error ? <ErrorState message={(tq.error as Error).message} onRetry={() => tq.mutate()} /> : !tq.data ? <Skeleton lines={4} /> : !shown.length ? <EmptyState text="Không có nhân viên nào khớp." /> : (
         <ul className={s.grid}>
           {shown.map((t) => {
             const list = byTeacher.get(t.id) || [];
             const editable = canEdit(user, t);
             const self = t.userId === user?.id;
             return (
-              <li key={t.id} className={s.card} data-inactive={t.status === "inactive" || undefined} aria-label={t.name}>
+              <li key={t.id || `u:${t.userId}`} className={s.card} data-inactive={t.status === "inactive" || undefined} aria-label={t.name}>
                 <div className={s.cardHead}>
                   <h2>{t.name}{self ? " (bạn)" : ""}</h2>
                   <span className={s.tag} data-role={primaryRole(t.roles)}>{roleText(t.roles)}</span>
@@ -97,12 +97,12 @@ export function TeachersPage() {
                   <ul className={s.classes} aria-label="Lớp đang dạy">
                     {list.map((a) => <li key={a.id + a.as}><Link href={`/lop-hoc/${a.id}`}>{a.name}{a.as === "TA" ? " · TA" : ""}</Link></li>)}
                   </ul>
-                ) : <p className={s.meta}>Chưa gán lớp đang học</p>}
+                ) : (t.roles.includes("teacher") || t.roles.includes("ta")) ? <p className={s.meta}>Chưa gán lớp đang học</p> : null}
                 {editable && (
                   <div className={s.actions}>
                     <Button variant="ghost" size="sm" type="button" onClick={() => setEditing(t)}>Sửa</Button>
-                    {!self && <Button variant="ghost" size="sm" type="button" onClick={() => setResetting(t)}>Cấp lại mật khẩu</Button>}
-                    {!self && <Button variant="ghost" size="sm" type="button" onClick={() => setDeleting(t)}>Xóa</Button>}
+                    {!self && t.id && <Button variant="ghost" size="sm" type="button" onClick={() => setResetting(t)}>Cấp lại mật khẩu</Button>}
+                    {!self && t.id && <Button variant="ghost" size="sm" type="button" onClick={() => setDeleting(t)}>Xóa</Button>}
                   </div>
                 )}
               </li>
@@ -143,6 +143,7 @@ function TeacherDialog({ teacher, onClose, onSaved }: { teacher: Teacher | null;
   const [payLoaded, setPayLoaded] = useState(!teacher);
   useEffect(() => {
     if (!admin || !teacher) return;
+    if (!teacher.id) { setPayLoaded(true); return; }
     apiGet(`/api/payroll/profile?teacherId=${encodeURIComponent(teacher.id)}`).then((p) => { setPay(draftFromProfile(p)); setPayLoaded(true); }).catch(() => setPayLoaded(true));
   }, [admin, teacher]);
 
@@ -159,16 +160,16 @@ function TeacherDialog({ teacher, onClose, onSaved }: { teacher: Teacher | null;
         onSaved(`Đã thêm ${r.teacher.name}.`, { title: "Tài khoản đã tạo", name: r.teacher.name, phone: r.teacher.phone, password: r.tempPassword });
       } else {
         // Roles are only sent when changed, so roles the form cannot show are not dropped.
-        await apiPatch("/api/teachers", { ...body, id: teacher.id, note: v.note, status: v.status, ...(v.role !== initialRole ? { roles } : {}) });
-        if (admin && payLoaded && payFilled(pay)) await savePay({ teacherId: teacher.id }, pay);
+        const r = await apiPatch<{ teacher: Teacher }>("/api/teachers", { ...body, id: teacher.id || undefined, userId: teacher.id ? undefined : teacher.userId, note: v.note, status: v.status, ...(v.role !== initialRole ? { roles } : {}) });
+        if (admin && payLoaded && payFilled(pay)) await savePay({ teacherId: r.teacher?.id || teacher.id }, pay);
         onSaved(`Đã lưu ${v.name.trim()}.`);
       }
-    }, "Không lưu được nhân sự.");
+    }, "Không lưu được nhân viên.");
   }
 
   const roleLocked = !!teacher && !choices.some((c) => c.value === initialRole);
   return (
-    <Dialog title={teacher ? `Sửa ${teacher.name}` : "Thêm nhân sự"} onClose={onClose} busy={act.busy} error={act.error}
+    <Dialog title={teacher ? `Sửa ${teacher.name}` : "Thêm nhân viên"} onClose={onClose} busy={act.busy} error={act.error}
       footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Hủy</Button><Button type="button" onClick={save} disabled={act.busy}>{act.busy ? "Đang lưu…" : teacher ? "Lưu" : "Tạo tài khoản"}</Button></>}>
       <div className={formGridClass}>
         <Field label="Họ tên"><input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoFocus /></Field>
@@ -212,7 +213,7 @@ function ResetDialog({ teacher, onClose, onDone }: { teacher: Teacher; onClose: 
 
 function DeleteDialog({ teacher, classes, onClose, onDone }: { teacher: Teacher; classes: { name: string }[]; onClose: () => void; onDone: () => void }) {
   const act = useAction();
-  const go = () => act.run(async () => { await apiDelete("/api/teachers", { id: teacher.id }); onDone(); }, "Không xóa được nhân sự.");
+  const go = () => act.run(async () => { await apiDelete("/api/teachers", { id: teacher.id }); onDone(); }, "Không xóa được nhân viên.");
   return (
     <Dialog title={`Xóa ${teacher.name}?`} size="sm" onClose={onClose} busy={act.busy} error={act.error}
       footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Hủy</Button><Button type="button" onClick={go} disabled={act.busy}>{act.busy ? "Đang xóa…" : "Xóa hẳn"}</Button></>}>

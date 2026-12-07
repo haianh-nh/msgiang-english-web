@@ -11,6 +11,8 @@ const nextConfig = {
       // The old single-page UI was retired at switch-over; old bookmarks land on the new home page.
       { source: "/index-v:version.html", destination: "/", permanent: false },
       { source: "/v15/:path*", destination: "/", permanent: false },
+      // "Giáo viên" became "Nhân viên".
+      { source: "/giao-vien", destination: "/nhan-vien", permanent: true },
     ];
   },
   async headers() {

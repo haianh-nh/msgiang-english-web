@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { hashPassword } from "@/lib/password";
 import { fetchTeachersV48 } from "@/lib/classes";
 import { PUBLIC_USER_SELECT, TEACHER_BASE_SELECT } from "@/lib/db-selects";
+import { ensureCard } from "@/lib/server/staff-pay";
 import { canTouchAccount, nextRoles, rolesFromLegacy, selfEditProblem, tempPassword as makeTempPassword } from "@/lib/server/staff-policy";
 
 function normalizePhone(v: any) {
@@ -42,7 +43,17 @@ export async function GET() {
 
   try {
     const teachers = await fetchTeachersV48();
-    return NextResponse.json({ ok: true, teachers });
+    // Every account is staff: list the ones without a card too (Lễ tân, Admin accounts…).
+    const { data: users, error } = await supabaseAdmin().from("official_users").select("id,name,phone,email,roles,status,must_change_password");
+    if (error) throw error;
+    const carded = new Set(teachers.map((t: any) => t.userId).filter(Boolean));
+    const cardless = (users || []).filter((u: any) => !carded.has(u.id)).map((u: any) => ({
+      id: "", userId: u.id, name: u.name || u.phone, phone: u.phone || "", email: u.email || "",
+      roles: Array.isArray(u.roles) ? u.roles : [], status: u.status === "inactive" ? "inactive" : "active",
+      mustChangePassword: !!u.must_change_password, note: "",
+    }));
+    const all = [...teachers, ...cardless].sort((a: any, b: any) => String(a.name).localeCompare(String(b.name), "vi"));
+    return NextResponse.json({ ok: true, teachers: all });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || "Không tải được giáo viên" }, { status: 500 });
   }
@@ -115,8 +126,17 @@ export async function PATCH(req: NextRequest) {
   if (!canManage(user)) return NextResponse.json({ error: "Không có quyền sửa giáo viên" }, { status: 403 });
 
   const body = await req.json().catch(() => ({}));
-  const id = String(body.id || "");
-  if (!id) return NextResponse.json({ error: "Thiếu id giáo viên" }, { status: 400 });
+  let id = String(body.id || "");
+  if (!id && body.userId) {
+    // An account listed without a card: check permission on the account, then give it a card.
+    const { data: acc } = await supabaseAdmin().from("official_users").select("roles").eq("id", String(body.userId)).maybeSingle();
+    if (!acc) return NextResponse.json({ error: "Không tìm thấy tài khoản" }, { status: 404 });
+    if (!canTouchAccount(user, Array.isArray(acc.roles) ? acc.roles : [])) {
+      return NextResponse.json({ error: "Chỉ Admin được sửa tài khoản Admin / Quản lí / Lễ tân" }, { status: 403 });
+    }
+    try { id = await ensureCard(String(body.userId), { allowAdmin: true }); } catch (e: any) { return NextResponse.json({ error: e.message }, { status: 400 }); }
+  }
+  if (!id) return NextResponse.json({ error: "Thiếu id nhân viên" }, { status: 400 });
 
   const supabase = supabaseAdmin();
   const { data: teacher } = await supabase.from("official_teachers").select(TEACHER_BASE_SELECT).eq("id", id).single();

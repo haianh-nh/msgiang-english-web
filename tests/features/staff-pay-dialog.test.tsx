@@ -38,7 +38,7 @@ describe("pay and bank in the staff dialog", () => {
     const card = await screen.findByRole("listitem", { name: "Cô Lan" });
     expect(await within(card).findByText("Chưa có thông tin lương")).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: "+ Thêm nhân sự" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Thêm nhân viên" }));
     await userEvent.type(screen.getByLabelText("Họ tên"), "Thầy Mới");
     await userEvent.type(screen.getByLabelText("SĐT (tên đăng nhập)"), "0933");
     await userEvent.selectOptions(screen.getByLabelText("Cách tính lương"), "fixed");
@@ -58,7 +58,7 @@ describe("pay and bank in the staff dialog", () => {
     const calls = serve();
     page();
     await screen.findByRole("listitem", { name: "Cô Lan" });
-    await userEvent.click(screen.getByRole("button", { name: "+ Thêm nhân sự" }));
+    await userEvent.click(screen.getByRole("button", { name: "+ Thêm nhân viên" }));
     expect(screen.queryByLabelText("Cách tính lương")).toBeNull();
     expect(calls.some((c) => c.url.startsWith("/api/payroll"))).toBe(false);
   });

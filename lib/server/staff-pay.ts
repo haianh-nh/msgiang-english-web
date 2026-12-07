@@ -45,13 +45,17 @@ export async function payrollStaff() {
 }
 
 /** Staff card of a user, created when missing (Lễ tân accounts have none yet). */
-export async function ensureStaffCard(userId: string): Promise<string> {
+/** Staff card for a payroll account (Admin accounts have no pay). */
+export const ensureStaffCard = (userId: string) => ensureCard(userId, { allowAdmin: false });
+
+/** The official_teachers card of an account, created from the account when it has none. */
+export async function ensureCard(userId: string, { allowAdmin }: { allowAdmin: boolean }): Promise<string> {
   const sb = supabaseAdmin();
   const { data: card } = await sb.from("official_teachers").select("id").eq("user_id", userId).maybeSingle();
   if (card?.id) return String(card.id);
   const { data: user, error: ue } = await sb.from("official_users").select("id,name,phone,email,roles,status").eq("id", userId).maybeSingle();
   if (ue || !user) throw new Error("Không tìm thấy tài khoản");
-  if (Array.isArray(user.roles) && user.roles.includes("admin")) throw new Error("Admin không có lương");
+  if (!allowAdmin && Array.isArray(user.roles) && user.roles.includes("admin")) throw new Error("Admin không có lương");
   const { data: created, error } = await sb.from("official_teachers")
     .insert({ user_id: user.id, name: user.name, phone: user.phone, email: user.email || null, status: user.status === "inactive" ? "inactive" : "active" })
     .select("id").single();

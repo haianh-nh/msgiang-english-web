@@ -26,7 +26,7 @@ export const ROUTES: Record<RouteKey, RouteInfo> = {
   schedule: route("/lich-day", "Lịch dạy", "📅"),
   homework: route("/thu-vien", "Thư viện bài tập", "📚", undefined, "Thư viện"),
   evaluation: route("/danh-gia", "Đánh giá HS", "📊", undefined, "Đánh giá"),
-  teachers: route("/giao-vien", "Giáo viên", "👩‍🏫"),
+  teachers: route("/nhan-vien", "Nhân viên", "👩‍🏫"),
   tuition: route("/hoc-phi", "Học phí", "💰"),
   makeup: route("/hoc-bu", "Học bù", "🔁"),
   payroll: route("/luong", "Lương", "💵", (u) => (has(u, "admin") ? "Lương nhân viên" : "Lương của tôi"), "Lương"),

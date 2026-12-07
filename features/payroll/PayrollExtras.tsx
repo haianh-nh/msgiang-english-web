@@ -377,7 +377,7 @@ function TransferDialog({ row, month, onClose, onDone }: { row: PayrollRow; mont
     <Dialog title={`Chuyển lương cho ${row.name}`} subtitle={`Lương tháng ${monthText(month)}`} onClose={onClose} busy={act.busy} error={act.error}
       footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Đóng</Button><Button type="button" onClick={paid} disabled={act.busy || !bank}>{act.busy ? "Đang lưu…" : "Đã chuyển"}</Button></>}>
       {!q.data ? <p className={s.empty}>Đang tải tài khoản…</p> : !bank?.accountNumber ? (
-        <p className={noticeClass}>Chưa có tài khoản ngân hàng của {row.name}. Nhập ở trang Giáo viên (Sửa nhân viên → Lương &amp; ngân hàng).</p>
+        <p className={noticeClass}>Chưa có tài khoản ngân hàng của {row.name}. Nhập ở trang Nhân viên (Sửa → Lương &amp; ngân hàng).</p>
       ) : (
         <div className={s.transfer}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

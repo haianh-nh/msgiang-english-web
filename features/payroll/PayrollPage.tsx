@@ -118,11 +118,11 @@ function AdminTable({ rows, noCard, month, onDone }: { rows: PayrollRow[]; noCar
             <span />
             <span className={s.amount}>—</span>
             <div className={s.state}><span className={s.badge} data-tone="warn">Chưa có mức lương</span></div>
-            <div><Link href="/giao-vien" className={s.sub}>Nhập ở trang Giáo viên</Link></div>
+            <div><Link href="/nhan-vien" className={s.sub}>Nhập ở trang Nhân viên</Link></div>
           </div>
         ))}
       </section>
-      <p className={s.sub}>Mức lương và tài khoản ngân hàng sửa ở trang <Link href="/giao-vien">Giáo viên</Link>.</p>
+      <p className={s.sub}>Mức lương và tài khoản ngân hàng sửa ở trang <Link href="/nhan-vien">Nhân viên</Link>.</p>
       {current && <PayslipDialog row={current} month={month} onClose={() => setSlip(null)} onDone={onDone} />}
     </>
   );
