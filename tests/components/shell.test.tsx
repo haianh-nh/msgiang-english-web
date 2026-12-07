@@ -17,13 +17,14 @@ const asUser = (...roles: Role[]) => {
 };
 
 describe("AppShell", () => {
-  it("receptionist sees 8 items and no Học phí", () => {
+  it("receptionist sees 9 items and no Học phí", () => {
     asUser("receptionist");
     render(<AppShell><p>x</p></AppShell>);
     const nav = screen.getByRole("navigation", { name: "Menu chính" });
     const links = within(nav).getAllByRole("link");
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     expect(within(nav).queryByText("Học phí")).toBeNull();
+    expect(within(nav).getByText("Lương của tôi")).toBeTruthy();
     expect(within(nav).getByText("Tài khoản")).toBeTruthy();
   });
 
@@ -52,7 +53,7 @@ describe("AppShell", () => {
     const more = within(bottom).getByRole("button", { name: /Thêm/ });
     await userEvent.setup().click(more);
     const sheet = screen.getByRole("dialog", { name: "Các mục khác" });
-    expect(within(sheet).getAllByRole("link")).toHaveLength(5);
+    expect(within(sheet).getAllByRole("link")).toHaveLength(6);
   });
 
   it("teacher bottom nav: 4 links + Thêm (Học bù, Tài khoản)", () => {

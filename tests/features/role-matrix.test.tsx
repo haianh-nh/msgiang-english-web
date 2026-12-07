@@ -19,6 +19,7 @@ import { EvaluationPage } from "@/features/evaluation/EvaluationPage";
 import { TeachersPage } from "@/features/teachers/TeachersPage";
 import { MakeupPage } from "@/features/makeup/MakeupPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { PayrollPage } from "@/features/payroll/PayrollPage";
 
 type Who = "admin" | "manager" | "receptionist" | "teacher" | "ta";
 const ROLES: Record<Who, Role[]> = { admin: ["admin"], manager: ["teacher", "manager"], receptionist: ["receptionist"], teacher: ["teacher"], ta: ["ta"] };
@@ -30,6 +31,7 @@ const tuition = (w: Who) => has(w, "admin") || has(w, "manager");
 function allowed(w: Who, path: string) {
   if (path.startsWith("/api/tuition/")) return tuition(w);
   if (path.startsWith("/api/teachers")) return manage(w);
+  if (path.startsWith("/api/payroll/staff") || path.startsWith("/api/payroll/qr-upload")) return has(w, "admin");
   if (path.startsWith("/api/backup/") || path.startsWith("/api/health")) return has(w, "admin");
   return true;
 }
@@ -54,6 +56,8 @@ const body = (path: string): unknown => {
   if (path === "/api/library") return { items: [{ id: "f1", type: "pdf", extension: "pdf", title: "Unit 1", fileName: "u1.pdf" }] };
   if (path === "/api/teachers") return { teachers };
   if (path === "/api/settings") return { settings: { center_name: "Ms.Giang", session_capacity: 15, tuition_per_session: 70000 } };
+  if (path === "/api/payroll") return { month: "2026-12", rows: [], noCard: [] };
+  if (path === "/api/reimbursements") return { items: [] };
   if (path === "/api/tuition/state") return { monthKey: "2026-12", billingRows: [], payments: {} };
   return { ok: true };
 };
@@ -77,6 +81,7 @@ const PAGES: Partial<Record<RouteKey, () => ReactElement>> = {
   teachers: () => <TeachersPage />,
   makeup: () => <MakeupPage today={TODAY} nowMs={NOW} />,
   settings: () => <SettingsPage />,
+  payroll: () => <PayrollPage initialMonth="2026-12" />,
 };
 
 const as = (w: Who) => { currentUser = { id: `u-${w}`, name: w, phone: "09", email: "", roles: ROLES[w], status: "active", mustChangePassword: false }; };

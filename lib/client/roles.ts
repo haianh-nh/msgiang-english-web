@@ -13,7 +13,7 @@ export type SessionUser = {
 
 export type RouteKey =
   | "overview" | "classes" | "schedule" | "homework" | "evaluation"
-  | "teachers" | "tuition" | "makeup" | "settings";
+  | "teachers" | "tuition" | "makeup" | "payroll" | "settings";
 
 type RouteInfo = { href: string; label: string; short: string; icon: string; labelFor: (u: SessionUser) => string };
 
@@ -29,6 +29,7 @@ export const ROUTES: Record<RouteKey, RouteInfo> = {
   teachers: route("/giao-vien", "Giáo viên", "👩‍🏫"),
   tuition: route("/hoc-phi", "Học phí", "💰"),
   makeup: route("/hoc-bu", "Học bù", "🔁"),
+  payroll: route("/luong", "Lương", "💵", (u) => (has(u, "admin") ? "Lương nhân viên" : "Lương của tôi"), "Lương"),
   settings: route("/cai-dat", "Cài đặt", "⚙️", (u) => (has(u, "admin") ? "Cài đặt" : "Tài khoản")),
 };
 
@@ -43,10 +44,11 @@ const CORE: RouteKey[] = ["overview", "classes", "schedule", "homework", "evalua
  * admin menu (the old code dropped Lớp học/Học phí/Cài đặt for that combination).
  */
 export function navFor(u: SessionUser): RouteKey[] {
-  if (has(u, "admin") || has(u, "manager")) return [...CORE, "teachers", "tuition", "makeup", "settings"];
+  // Lương: Admin manages everyone's; every other staff member sees their own.
+  if (has(u, "admin") || has(u, "manager")) return [...CORE, "teachers", "tuition", "makeup", "payroll", "settings"];
   // Teachers get "Tài khoản" too: before, they had no way to change their own password.
-  if (isTeaching(u)) return [...CORE.filter((k) => k !== "classes"), "makeup", "settings"];
-  if (has(u, "receptionist")) return [...CORE, "teachers", "makeup", "settings"];
+  if (isTeaching(u)) return [...CORE.filter((k) => k !== "classes"), "makeup", "payroll", "settings"];
+  if (has(u, "receptionist")) return [...CORE, "teachers", "makeup", "payroll", "settings"];
   return ["overview"];
 }
 
