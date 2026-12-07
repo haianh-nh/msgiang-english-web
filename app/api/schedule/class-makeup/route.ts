@@ -27,6 +27,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Chỉ xếp dạy bù cho buổi đã cho nghỉ của chính lớp này." }, { status: 409 });
   }
 
+  // Moving a makeup lesson that was already taught would leave its attendance on a lesson that no longer exists.
+  const { data: existing, error: existingErr } = await supabase
+    .from("official_class_makeup_sessions")
+    .select("class_id, makeup_date, day_key, start_time, end_time, status")
+    .eq("source_session_key", String(body.sourceSessionKey))
+    .neq("status", "cancelled")
+    .maybeSingle();
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 });
+  if (existing) {
+    const oldKey = makeupAttendanceSessionKey(existing);
+    const newKey = `${body.classId}|${slot.date}|${slot.day}|${slot.start}-${slot.end}`;
+    if (oldKey !== newKey) {
+      const { data: attended, error: attErr } = await supabase
+        .from("official_attendance_sessions").select("session_key").eq("session_key", oldKey).eq("saved", true).limit(1);
+      if (attErr) return NextResponse.json({ error: attErr.message }, { status: 500 });
+      if ((attended || []).length) {
+        return NextResponse.json({ error: "Buổi dạy bù này đã được điểm danh, không thể đổi ngày giờ." }, { status: 409 });
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .from("official_class_makeup_sessions")
     .upsert({

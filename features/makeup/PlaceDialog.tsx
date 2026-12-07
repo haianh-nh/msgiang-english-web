@@ -11,7 +11,7 @@ import { buildWeekSessions, vnTime, weekStartOf, type ScheduleData, type WeekCla
 import type { PendingRow } from "./derive";
 import s from "./makeup.module.css";
 
-const CAPACITY = 15; // the server enforces the real setting
+const DEFAULT_CAPACITY = 15; // only until Cài đặt has loaded; the server enforces the real setting
 
 type Props = { items: PendingRow[]; user: SessionUser; today: string; nowMs: number; onClose: () => void; onDone: (message: string) => void };
 
@@ -27,6 +27,8 @@ export function PlaceDialog({ items, user, today, nowMs, onClose, onDone }: Prop
   const ws = weekStartOf(date || today);
   const classesQ = useSWR<{ classes: WeekClass[]; teachers: TeacherLike[] }>("/api/classes", swrFetcher as any);
   const schedQ = useSWR<ScheduleData & object>(`/api/schedule/state?start=${ws}&end=${addDaysYmd(ws, 7)}`, swrFetcher as any);
+  const settingsQ = useSWR<{ settings: { session_capacity?: number } }>("/api/settings", swrFetcher as any);
+  const CAPACITY = Math.max(1, Number(settingsQ.data?.settings?.session_capacity) || DEFAULT_CAPACITY);
   const classes = classesQ.data?.classes || [];
   const schedule = schedQ.data;
   const sourceClassIds = new Set(items.map((r) => r.absence.sourceClassId));
@@ -44,7 +46,7 @@ export function PlaceDialog({ items, user, today, nowMs, onClose, onDone }: Prop
         const total = x.studentCount + placed.length;
         return { x, total, already, full: total + items.length > CAPACITY };
       });
-  }, [classesQ.data, schedule, date, nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [classesQ.data, schedule, date, nowMs, CAPACITY]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function confirm(x: WeekSession) {
     if (busyRef.current) return;

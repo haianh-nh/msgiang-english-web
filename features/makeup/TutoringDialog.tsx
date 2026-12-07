@@ -24,6 +24,7 @@ export function TutoringDialog({ pending, teachers, today, onClose, onDone }: Pr
   async function submit() {
     if (!f.name.trim()) return setError("Nhập tên lớp học kèm.");
     if (!f.teacherId) return setError("Chọn giáo viên dạy.");
+    if (f.taId && f.taId === f.teacherId) return setError("Giáo viên chính và TA không nên là cùng một người.");
     if (!f.date || !f.start || !f.end || f.start >= f.end) return setError("Ngày hoặc giờ học chưa hợp lệ.");
     if (!picked.size) return setError("Chọn ít nhất một học sinh.");
     if (busyRef.current) return;
@@ -80,6 +81,9 @@ export function TutoringDialog({ pending, teachers, today, onClose, onDone }: Pr
               <input type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} />
             </label>
           </div>
+          {f.date && f.date < today && (
+            <p className={s.muted} role="note">Đang thêm buổi học kèm đã diễn ra. Sau khi tạo, mở Lịch dạy ngày {f.date.split("-").reverse().join("/")} để điểm danh, học sinh mới được tính là đã học bù.</p>
+          )}
           <label className={s.field}>Tìm học sinh
             <input value={query} placeholder="Tên, lớp, buổi vắng, tháng…" onChange={(e) => setQuery(e.target.value)} />
           </label>

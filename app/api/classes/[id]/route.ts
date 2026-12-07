@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { ensureTeacherByName, gradeOf, normalizeScheduleInput, toV48Class } from "@/lib/classes";
+import { ensureTeacherByName, gradeOf, normalizeScheduleInput, scheduleOverlapError, toV48Class } from "@/lib/classes";
 import { CLASS_WITH_RELATIONS_SELECT } from "@/lib/db-selects";
 import { verifyPassword } from "@/lib/password";
 
@@ -108,15 +108,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Lịch học không hợp lệ" }, { status: 400 });
     }
 
-    const seen = new Set<string>();
-    for (const s of normalizedSchedules) {
-      const key = `${s.day_of_week}|${s.start_time}|${s.end_time}`;
-      if (seen.has(key)) return NextResponse.json({ error: "Hai buổi học không được trùng cùng thứ và cùng khung giờ." }, { status: 400 });
-      seen.add(key);
-      if (String(s.start_time) >= String(s.end_time)) {
-        return NextResponse.json({ error: "Giờ bắt đầu phải nhỏ hơn giờ kết thúc" }, { status: 400 });
-      }
-    }
+    const scheduleProblem = scheduleOverlapError(normalizedSchedules);
+    if (scheduleProblem) return NextResponse.json({ error: scheduleProblem }, { status: 400 });
 
     const { data: oldSchedules, error: oldScheduleError } = await supabase
       .from("official_class_schedules")

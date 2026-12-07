@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage, canTuition } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { ensureTeacherByName, fetchClassesV48, fetchTeachersV48, gradeOf, normalizeScheduleInput, toV48Class } from "@/lib/classes";
+import { ensureTeacherByName, fetchClassesV48, fetchTeachersV48, gradeOf, normalizeScheduleInput, scheduleOverlapError, toV48Class } from "@/lib/classes";
 import { CLASS_WITH_RELATIONS_SELECT } from "@/lib/db-selects";
 
 async function teacherRefFromIdOrName(id: any, name: any): Promise<any> {
@@ -57,19 +57,15 @@ export async function POST(req: NextRequest) {
   if (duplicateError) return NextResponse.json({ error: duplicateError.message }, { status: 500 });
   if ((duplicate || []).length) return NextResponse.json({ error: "Tên lớp đang học đã tồn tại. Vui lòng chọn tên khác." }, { status: 409 });
 
-  const teacher = await teacherRefFromIdOrName(body.teacherId || body.teacher_id, String(body.teacherName || body.teacher || "").trim() || "Chưa phân công");
+  // "Chưa phân công" means no teacher: it used to create a fake staff row with that name.
+  const teacher = await teacherRefFromIdOrName(body.teacherId || body.teacher_id, body.teacherName || body.teacher);
   const assistant = await teacherRefFromIdOrName(body.assistantTeacherId || body.taId || body.assistant_teacher_id, body.assistantName || body.ta);
   if (teacher?.id && assistant?.id && String(teacher.id) === String(assistant.id)) {
     return NextResponse.json({ error: "Giáo viên chính và TA không nên là cùng một người." }, { status: 400 });
   }
   const schedules = normalizeScheduleInput(body.schedules || []);
-  const seen = new Set<string>();
-  for (const s of schedules) {
-    const key = `${s.day_of_week}|${s.start_time}|${s.end_time}`;
-    if (seen.has(key)) return NextResponse.json({ error: "Hai buổi học không được trùng cùng thứ và cùng khung giờ." }, { status: 400 });
-    seen.add(key);
-    if (String(s.start_time) >= String(s.end_time)) return NextResponse.json({ error: "Giờ bắt đầu phải nhỏ hơn giờ kết thúc" }, { status: 400 });
-  }
+  const scheduleProblem = scheduleOverlapError(schedules);
+  if (scheduleProblem) return NextResponse.json({ error: scheduleProblem }, { status: 400 });
 
   const { data: klass, error } = await supabase
     .from("official_classes")
@@ -79,7 +75,7 @@ export async function POST(req: NextRequest) {
       teacher_id: teacher?.id || null,
       assistant_teacher_id: assistant?.id || null,
       assistant_name: assistant?.name || String(body.assistantName || body.ta || "").trim() || null,
-      start_date: body.startDate || body.start_date || new Date().toISOString().slice(0,10),
+      start_date: body.startDate || body.start_date || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), // Vietnam today
       status: "active",
       note: body.note || null,
     })
@@ -92,7 +88,11 @@ export async function POST(req: NextRequest) {
     const { error: se } = await supabase.from("official_class_schedules").insert(
       schedules.map((s:any)=>({ ...s, class_id: klass.id }))
     );
-    if (se) return NextResponse.json({ error: se.message }, { status: 500 });
+    if (se) {
+      // Do not leave a class without a schedule behind.
+      await supabase.from("official_classes").delete().eq("id", klass.id);
+      return NextResponse.json({ error: se.message }, { status: 500 });
+    }
   }
 
   const { data: full, error: fe } = await supabase

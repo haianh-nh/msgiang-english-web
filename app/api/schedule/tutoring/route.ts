@@ -130,6 +130,9 @@ export async function POST(req: NextRequest) {
     teacherId = String(me.id);
   }
   if (!teacherId) return NextResponse.json({ error: "Chọn giáo viên dạy" }, { status: 400 });
+  if (assistantTeacherId && assistantTeacherId === teacherId) {
+    return NextResponse.json({ error: "Giáo viên chính và TA không nên là cùng một người." }, { status: 400 });
+  }
 
   const { data: absences, error: absError } = await supabase
     .from("official_absence_records")

@@ -41,6 +41,19 @@ export function scheduleText(schedules: any[] = []) {
     .join("; ");
 }
 
+/** Start before end, and no two lessons of the same day overlapping (not only exact duplicates). */
+export function scheduleOverlapError(schedules: any[]): string {
+  const rows = schedules.map((s: any) => ({ day: Number(s.day_of_week), start: String(s.start_time).slice(0, 5), end: String(s.end_time).slice(0, 5) }));
+  for (const r of rows) if (r.start >= r.end) return "Giờ bắt đầu phải nhỏ hơn giờ kết thúc";
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const a = rows[i], b = rows[j];
+      if (a.day === b.day && a.start < b.end && b.start < a.end) return "Hai buổi học cùng thứ không được trùng hoặc chồng giờ nhau.";
+    }
+  }
+  return "";
+}
+
 export function toV48Class(c: any, options: { includeTuition?: boolean } = {}) {
   const includeTuition = options.includeTuition !== false;
   const students = (c.official_students || c.students || []).map((s:any) => {
