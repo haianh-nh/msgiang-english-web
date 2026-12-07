@@ -6,7 +6,7 @@ import { parseClassSessions, type DayKey, type Slot } from "@/features/schedule/
 export type Student = { id: string; name: string; contact?: string; contactInfo?: string; parentName?: string; parentPhone?: string; note?: string; enrollmentStartDate?: string; tuitionRegularStartMonth?: string };
 export type ClassRow = {
   id: string; name: string; teacher?: string; teacherId?: string | null; ta?: string; taId?: string | null;
-  time?: string; status?: string; startDate?: string; endDate?: string; grade?: string; note?: string; students?: Student[];
+  time?: string; scheduleVersions?: { from: string; time: string }[]; status?: string; startDate?: string; endDate?: string; grade?: string; note?: string; students?: Student[];
 };
 export type Teacher = { id: string; name?: string; status?: string; roles?: string[] };
 

@@ -1,6 +1,6 @@
 import { canManage, type SessionUser } from "@/lib/client/roles";
 import { weekdayOf } from "@/lib/client/vn-time";
-import { classIsActive, classRunsOn, dayKeyOfWeekday, parseClassSessions, sessionKey, type ClassLike } from "@/features/schedule/sessions";
+import { classIsActive, classRunsOn, dayKeyOfWeekday, parseClassSessions, sessionKey, timeOn, type ClassLike } from "@/features/schedule/sessions";
 
 export type TeacherLike = { id: string; userId?: string; phone?: string; name?: string };
 
@@ -42,7 +42,7 @@ export function todaySessions(args: { classes: ClassLike[]; teachers: TeacherLik
 
   for (const c of classesInScope(classes, teachers, user)) {
     if (!classRunsOn(c, today)) continue;
-    for (const slot of parseClassSessions(c.time)) {
+    for (const slot of parseClassSessions(timeOn(c, today))) {
       if (slot.day !== day) continue;
       const key = sessionKey(c.id, today, slot.day, slot.start, slot.end);
       if (cancelled[key]) continue;

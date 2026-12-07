@@ -10,6 +10,7 @@ import { canManage, canTuition } from "@/lib/client/roles";
 import { useSession } from "@/lib/client/session";
 import { addDaysYmd } from "@/lib/client/vn-time";
 import { labelOfKey } from "@/features/makeup/derive";
+import { upcomingVersion } from "@/features/schedule/sessions";
 import { ClassFormDialog } from "./ClassFormDialog";
 import { DeleteClassDialog, EndClassDialog } from "./ClassActionDialogs";
 import { AddStudentDialog, DeleteStudentDialog, EditStudentDialog, HistoryDialog, TransferDialog } from "./StudentDialogs";
@@ -63,6 +64,10 @@ export function ClassDetailPage({ id, today }: { id: string; today: string }) {
         <div>
           <h1>{cls.name} {locked && <span className={s.tag} data-tone="muted">Đã kết thúc</span>}</h1>
           <p className={s.sub}>{scheduleLabel(cls.time)}</p>
+          {(() => {
+            const next = upcomingVersion(cls, today);
+            return next ? <p className={s.sub}><b>Từ {next.from.split("-").reverse().join("/")}:</b> {scheduleLabel(next.time)}</p> : null;
+          })()}
         </div>
         {canEdit && (
           <div className={s.headActions}>

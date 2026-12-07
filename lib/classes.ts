@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "./supabase";
 import { CLASS_WITH_RELATIONS_SELECT, TEACHER_BASE_SELECT } from "./db-selects";
+import { rowsOn, versionsOf, vnToday } from "./schedule-versions";
 
 const DAY_KEY_TO_NUM: Record<string, number> = { Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6 };
 const NUM_TO_DAY_KEY: Record<number, string> = { 0:"Sun", 1:"Mon", 2:"Tue", 3:"Wed", 4:"Thu", 5:"Fri", 6:"Sat" };
@@ -35,7 +36,7 @@ export function gradeOf(name: string) {
 }
 
 export function scheduleText(schedules: any[] = []) {
-  return schedules
+  return [...schedules]
     .sort((a:any,b:any)=>(a.sort_order||0)-(b.sort_order||0))
     .map((s:any) => `${String(s.start_time).slice(0,5).replace(":","h")} - ${String(s.end_time).slice(0,5).replace(":","h")} ${numToDayKey(s.day_of_week)}`)
     .join("; ");
@@ -82,7 +83,9 @@ export function toV48Class(c: any, options: { includeTuition?: boolean } = {}) {
     teacherId: teacher?.id || c.teacher_id || null,
     taId: assistant?.id || c.assistant_teacher_id || null,
     ta: assistant?.name || c.assistant_name || "",
-    time: scheduleText(c.official_class_schedules || c.schedules || []),
+    // time = the schedule in force today; scheduleVersions lists every version (from "" = since the start).
+    time: scheduleText(rowsOn(c.official_class_schedules || c.schedules || [], vnToday())),
+    scheduleVersions: versionsOf(c.official_class_schedules || c.schedules || []).map((v) => ({ from: v.from, time: scheduleText(v.rows) })),
     month: "",
     students,
     status: c.status || "active",

@@ -1,7 +1,7 @@
 import { canManage, type SessionUser } from "@/lib/client/roles";
 import { addDaysYmd, weekdayOf } from "@/lib/client/vn-time";
 import { myTeacherIds, type TeacherLike } from "@/features/overview/derive";
-import { classRunsOn, dayKeyOfWeekday, parseClassSessions, sessionKey, type ClassLike, type DayKey } from "./sessions";
+import { classRunsOn, dayKeyOfWeekday, parseClassSessions, sessionKey, timeOn, type ClassLike, type DayKey } from "./sessions";
 
 export type WeekClass = ClassLike & { teacher?: string; ta?: string; students?: { id: string; name?: string }[] };
 
@@ -76,10 +76,10 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
   const rows: WeekSession[] = [];
 
   for (const c of inScope(classes, teachers, user)) {
-    const slots = parseClassSessions(c.time);
     for (const d of days) {
       if (!classRunsOn(c, d.date)) continue;
-      for (const slot of slots) {
+      // Each day follows the schedule version in force that day.
+      for (const slot of parseClassSessions(timeOn(c, d.date))) {
         if (slot.day !== d.day) continue;
         const key = sessionKey(c.id, d.date, slot.day, slot.start, slot.end);
         const cancel = cancellations[key];

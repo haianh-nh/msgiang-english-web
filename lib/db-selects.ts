@@ -43,5 +43,5 @@ export const CLASS_WITH_RELATIONS_SELECT = `
     created_at,
     updated_at
   ),
-  official_class_schedules(id,day_of_week,start_time,end_time,sort_order)
+  official_class_schedules(id,day_of_week,start_time,end_time,sort_order,effective_from)
 ` as const;

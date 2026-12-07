@@ -4,6 +4,10 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { ensureTeacherByName, gradeOf, normalizeScheduleInput, scheduleOverlapError, toV48Class } from "@/lib/classes";
 import { CLASS_WITH_RELATIONS_SELECT } from "@/lib/db-selects";
 import { verifyPassword } from "@/lib/password";
+import { latestVersion } from "@/lib/schedule-versions";
+
+const dmy = (d: string) => d.split("-").reverse().join("/");
+const addDays = (d: string, n: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 import { staffNames, TEACHER_CONFLICT, weeklyTeacherConflicts } from "@/lib/server/conflicts";
 
 function scheduleSignature(schedules: any[] = []) {
@@ -45,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const { data: current, error: currentError } = await supabase
     .from("official_classes")
-    .select("id,name,status,teacher_id,assistant_teacher_id")
+    .select("id,name,status,teacher_id,assistant_teacher_id,start_date")
     .eq("id", id)
     .maybeSingle();
 
@@ -104,6 +108,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   let normalizedSchedules: any[] | null = null;
   let scheduleWasChanged = false;
+  let effectiveFrom = "";
   if (Array.isArray(body.schedules)) {
     normalizedSchedules = normalizeScheduleInput(body.schedules);
     if (!normalizedSchedules.length) {
@@ -115,15 +120,43 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { data: oldSchedules, error: oldScheduleError } = await supabase
       .from("official_class_schedules")
-      .select("day_of_week,start_time,end_time,sort_order")
+      .select("id,day_of_week,start_time,end_time,sort_order,effective_from")
       .eq("class_id", id)
       .order("sort_order", { ascending: true });
 
     if (oldScheduleError) return NextResponse.json({ error: oldScheduleError.message }, { status: 500 });
 
-    const scheduleChanged = scheduleSignature(oldSchedules || []) !== scheduleSignature(normalizedSchedules);
+    // Compare with the newest version: that is what the edit form showed.
+    const scheduleChanged = scheduleSignature(latestVersion(oldSchedules || [])?.rows || []) !== scheduleSignature(normalizedSchedules);
     scheduleWasChanged = scheduleChanged;
     if (scheduleChanged) {
+      const classStart = String(update.start_date || current.start_date || "").slice(0, 10);
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(body.scheduleEffectiveFrom || "")) ? String(body.scheduleEffectiveFrom) : "";
+      // From the class start (or no date) the new schedule simply replaces the old one.
+      effectiveFrom = from && from > classStart ? from : "";
+
+      if (effectiveFrom) {
+        const { data: lastAtt, error: lastErr } = await supabase
+          .from("official_attendance_sessions").select("session_date")
+          .eq("class_id", id).eq("session_type", "regular").eq("saved", true).gte("session_date", effectiveFrom)
+          .order("session_date", { ascending: false }).limit(1);
+        if (lastErr) return NextResponse.json({ error: lastErr.message }, { status: 500 });
+        if ((lastAtt || []).length) {
+          const last = String(lastAtt![0].session_date).slice(0, 10);
+          return NextResponse.json({
+            error: `Lớp đã điểm danh theo lịch cũ đến ngày ${dmy(last)}. Lịch mới chỉ áp dụng được từ ngày ${dmy(addDays(last, 1))} trở đi.`,
+          }, { status: 409 });
+        }
+        const { data: cancels, error: cancelErr } = await supabase
+          .from("official_session_cancellations").select("session_date").eq("class_id", id).gte("session_date", effectiveFrom).limit(1);
+        if (cancelErr) return NextResponse.json({ error: cancelErr.message }, { status: 500 });
+        if ((cancels || []).length) {
+          return NextResponse.json({
+            error: `Lớp có buổi cho nghỉ ngày ${dmy(String(cancels![0].session_date).slice(0, 10))} theo lịch cũ. Hãy mở lại buổi đó trước, hoặc chọn ngày áp dụng sau buổi đó.`,
+          }, { status: 409 });
+        }
+      }
+
       const { data: plans, error: planError } = await supabase
         .from("official_makeup_plans")
         .select("id,target_session_key,status")
@@ -132,10 +165,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
       if (planError) return NextResponse.json({ error: planError.message }, { status: 500 });
 
-      const hasFutureMakeup = (plans || []).some((p:any)=>futureMakeupTarget(p.target_session_key));
+      const hasFutureMakeup = (plans || []).some((p: any) => {
+        const date = String(p.target_session_key || "").split("|")[1] || "";
+        return effectiveFrom ? date >= effectiveFrom : futureMakeupTarget(p.target_session_key);
+      });
       if (hasFutureMakeup) {
         return NextResponse.json({
-          error: "Lớp đang có học sinh học bù đã xếp vào lịch tương lai. Hãy hủy/xử lý học bù trước khi đổi lịch học.",
+          error: "Lớp đang có học sinh học bù đã xếp vào buổi theo lịch cũ. Hãy hủy/xử lý học bù trước khi đổi lịch học.",
         }, { status: 409 });
       }
     }
@@ -146,13 +182,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!body.confirmTeacherConflicts && (staffChanged || scheduleWasChanged)) {
     let slots = normalizedSchedules;
     if (!slots) {
-      const { data: cur } = await supabase.from("official_class_schedules").select("day_of_week,start_time,end_time").eq("class_id", id);
-      slots = cur || [];
+      const { data: cur } = await supabase.from("official_class_schedules").select("day_of_week,start_time,end_time,effective_from").eq("class_id", id);
+      slots = latestVersion(cur || [])?.rows || [];
     }
     const staff = [nextTeacherId, nextAssistantTeacherId].map((x) => String(x || "")).filter(Boolean);
     const conflicts = await weeklyTeacherConflicts({
       teacherIds: staff, excludeClassId: id, names: await staffNames(staff),
-      startDate: update.start_date || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10),
+      startDate: effectiveFrom || update.start_date || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10),
       slots: slots.map((s: any) => ({ day: Number(s.day_of_week), start: String(s.start_time).slice(0, 5), end: String(s.end_time).slice(0, 5) })),
     });
     if (conflicts.length) return NextResponse.json({ error: "Giáo viên bị trùng giờ với lớp khác.", code: TEACHER_CONFLICT, conflicts }, { status: 409 });
@@ -161,10 +197,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { error } = await supabase.from("official_classes").update(update).eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  if (normalizedSchedules) {
-    await supabase.from("official_class_schedules").delete().eq("class_id", id);
+  if (normalizedSchedules && scheduleWasChanged) {
+    // Dated change: keep earlier versions, replace any version starting on/after that date.
+    // Undated change: the new schedule applies from the class start.
+    const del = supabase.from("official_class_schedules").delete().eq("class_id", id);
+    const { error: de } = effectiveFrom ? await del.gte("effective_from", effectiveFrom) : await del;
+    if (de) return NextResponse.json({ error: de.message }, { status: 500 });
     const { error: se } = await supabase.from("official_class_schedules").insert(
-      normalizedSchedules.map((s:any)=>({ ...s, class_id: id }))
+      normalizedSchedules.map((s: any) => ({ ...s, class_id: id, effective_from: effectiveFrom || null }))
     );
     if (se) return NextResponse.json({ error: se.message }, { status: 500 });
   }

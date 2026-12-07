@@ -6,6 +6,9 @@ import { ClashNotice } from "@/components/ui/ClashNotice";
 import { Dialog, Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiPatch, apiPost, clashOf } from "@/lib/client/api";
 import { addDaysYmd } from "@/lib/client/vn-time";
+import { latestTime, upcomingVersion } from "@/features/schedule/sessions";
+
+const dmy = (d: string) => d.split("-").reverse().join("/");
 import { useAction } from "@/lib/client/use-action";
 import { CLASS_TIME_SLOTS } from "@/features/schedule/SessionManageDialog";
 import { DAYS, draftFromTime, draftSignature, firstDateOn, scheduleError, suggestPromotedName, type ClassRow, type ScheduleDraft, type Teacher } from "./derive";
@@ -24,7 +27,8 @@ type Props = {
 const DEFAULT_ROWS: ScheduleDraft = [{ day: "Mon", start: "17:00", end: "18:30" }, { day: "Wed", start: "17:00", end: "18:30" }];
 
 export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone }: Props) {
-  const initialRows = mode === "edit" && source ? draftFromTime(source.time) : [];
+  const initialRows = mode === "edit" && source ? draftFromTime(latestTime(source)) : [];
+  const upcoming = mode === "edit" && source ? upcomingVersion(source, today) : null;
   const [name, setName] = useState(mode === "edit" ? source?.name || "" : mode === "promote" ? suggestPromotedName(source?.name || "") : "");
   const [teacherId, setTeacherId] = useState(source?.teacherId || "");
   const [taId, setTaId] = useState(source?.taId || "");
@@ -32,11 +36,13 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
   const [count, setCount] = useState(initialRows.length === 1 ? 1 : 2);
   const [startDate, setStartDate] = useState(mode === "edit" ? source?.startDate || today : "");
   const [note, setNote] = useState(mode === "edit" ? source?.note || "" : "");
+  // A schedule change applies from this date; earlier lessons, attendance and tuition keep the old schedule.
+  const [effectiveFrom, setEffectiveFrom] = useState(upcoming?.from || today);
   const [picked, setPicked] = useState<Set<string>>(new Set((source?.students || []).map((x) => x.id)));
   const act = useAction();
   const [clash, setClash] = useState<ReturnType<typeof clashOf>>(null);
   // A confirmed clash only covers the form as it was; any change asks again.
-  useEffect(() => setClash(null), [teacherId, taId, rows, count, startDate]);
+  useEffect(() => setClash(null), [teacherId, taId, rows, count, startDate, effectiveFrom]);
 
   const active = rows.slice(0, count);
   const effectiveStart = startDate || (mode === "edit" ? today : firstDateOn(active.map((r) => r.day), today));
@@ -61,7 +67,10 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
           const data: any = await apiPost("/api/classes", { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts });
           newId = data?.class?.id;
         } else if (mode === "edit") {
-          await apiPatch(`/api/classes/${encodeURIComponent(source!.id)}`, { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts });
+          await apiPatch(`/api/classes/${encodeURIComponent(source!.id)}`, {
+            name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts,
+            ...(scheduleChanged ? { scheduleEffectiveFrom: effectiveFrom } : {}),
+          });
         } else {
           const data: any = await apiPost("/api/classes/transfer", {
             sourceClassId: source!.id, name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart,
@@ -140,8 +149,20 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
             </div>
           );
         })}
+        {upcoming && !scheduleChanged && (
+          <p className={noticeClass}>Lớp đã hẹn đổi sang lịch này từ ngày {dmy(upcoming.from)}. Trước ngày đó lớp vẫn học theo lịch hiện tại.</p>
+        )}
         {scheduleChanged && (
-          <p className={noticeClass}>Đổi lịch áp dụng cho các buổi mới; điểm danh cũ vẫn giữ. Nếu lớp đang có học sinh học bù xếp vào buổi sắp tới, hệ thống sẽ yêu cầu xử lý học bù trước.</p>
+          <>
+            <Field label="Áp dụng lịch mới từ ngày">
+              <input type="date" value={effectiveFrom} min={source?.startDate || undefined} onChange={(e) => setEffectiveFrom(e.target.value)} />
+            </Field>
+            <p className={noticeClass}>
+              {effectiveFrom && source?.startDate && effectiveFrom <= source.startDate
+                ? "Chọn từ ngày khai giảng: lịch mới thay cho cả lịch cũ, kể cả các tuần đã qua và học phí tháng chưa gửi tin."
+                : `Trước ngày ${dmy(effectiveFrom || today)} lớp giữ lịch cũ: lịch dạy, điểm danh và học phí các buổi trước không đổi. Từ ngày đó lớp học theo lịch mới.`}
+            </p>
+          </>
         )}
       </fieldset>
 

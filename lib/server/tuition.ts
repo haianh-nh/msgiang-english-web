@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getSettings } from "@/lib/settings";
+import { rowsOn } from "@/lib/schedule-versions";
 
 // Monthly tuition, shared by GET /api/tuition/state and the write routes so the
 // invoice snapshot stored on "Đã gửi"/"Đã nộp" is computed here, not sent by the browser.
@@ -104,19 +105,16 @@ function countPlannedSessionsForClass(klass: any, monthKey: string) {
   const end = nextMonthStart(monthKey);
   const classStart = validDateText(klass?.start_date) || start;
   const classEnd = validDateText(klass?.end_date) || "";
-  const schedules = Array.isArray(klass?.official_class_schedules) ? klass.official_class_schedules : [];
-  const days = new Set(
-    schedules
-      .map((s: any) => Number(s.day_of_week))
-      .filter((n: number) => Number.isFinite(n) && n >= 0 && n <= 6),
-  );
-  if (!days.size) return 0;
+  const allRows = Array.isArray(klass?.official_class_schedules) ? klass.official_class_schedules : [];
+  if (!allRows.length) return 0;
 
+  // Each day follows the schedule version in force that day, so a schedule change only
+  // re-prices the days after it takes effect.
   let count = 0;
   for (let d = start; d < end; d = addDays(d, 1)) {
     if (d < classStart) continue;
     if (classEnd && d > classEnd) continue;
-    if (days.has(dayOfWeek(d))) count += schedules.filter((s: any) => Number(s.day_of_week) === dayOfWeek(d)).length;
+    count += rowsOn(allRows, d).filter((s: any) => Number(s.day_of_week) === dayOfWeek(d)).length;
   }
   return count;
 }
@@ -175,7 +173,7 @@ async function computeBase(monthKey: string): Promise<MonthBase> {
   const [classResult, statusResult, creditResult, adjustmentResult] = await Promise.all([
     supabase
       .from("official_classes")
-      .select("id,name,status,start_date,end_date, official_students(id,status,tuition_regular_start_month,enrollment_start_date,created_at), official_class_schedules(id,day_of_week,start_time,end_time,sort_order)")
+      .select("id,name,status,start_date,end_date, official_students(id,status,tuition_regular_start_month,enrollment_start_date,created_at), official_class_schedules(id,day_of_week,start_time,end_time,sort_order,effective_from)")
       .order("name", { ascending: true }),
     supabase
       .from("official_tuition_status")

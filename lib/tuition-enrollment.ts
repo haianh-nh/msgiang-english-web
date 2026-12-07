@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase";
+import { rowsOn } from "@/lib/schedule-versions";
 import { getSettings } from "./settings";
 
 const DAY_KEYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -106,7 +107,7 @@ export async function buildEnrollmentTuitionPreview(input: {
   const [classResult, cancellationResult, settings] = await Promise.all([
     supabase
       .from("official_classes")
-      .select("id,name,status,start_date,end_date, official_class_schedules(id,day_of_week,start_time,end_time,sort_order)")
+      .select("id,name,status,start_date,end_date, official_class_schedules(id,day_of_week,start_time,end_time,sort_order,effective_from)")
       .eq("id", classId)
       .maybeSingle(),
     supabase
@@ -147,7 +148,7 @@ export async function buildEnrollmentTuitionPreview(input: {
     if (classEnd && date > classEnd) break;
     const dow = dayOfWeek(date);
     const dayKey = DAY_KEYS[dow] || "Mon";
-    for (const schedule of schedules) {
+    for (const schedule of rowsOn(schedules, date)) {
       if (Number(schedule.day_of_week) !== dow) continue;
       const start = hhmm(schedule.start_time);
       const end = hhmm(schedule.end_time);

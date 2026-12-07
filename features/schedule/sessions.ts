@@ -11,10 +11,34 @@ export type ClassLike = {
   teacherId?: string | null;
   taId?: string | null;
   time?: string;
+  /** Every schedule version; from "" = since the class started. */
+  scheduleVersions?: { from: string; time: string }[];
   status?: string;
   startDate?: string;
   endDate?: string;
   students?: { id: string; name?: string }[];
+};
+
+export type ScheduleVersions = { from: string; time: string }[] | undefined;
+
+/** The schedule text in force on `date`: the latest version not starting after it. */
+export function timeOn(c: { time?: string; scheduleVersions?: ScheduleVersions }, date: string): string | undefined {
+  const v = c.scheduleVersions;
+  if (!v || !v.length) return c.time;
+  let pick = v[0];
+  for (const x of v) if (x.from <= date) pick = x;
+  return pick.time;
+}
+
+/** A schedule version that starts after `today`, if one is set. */
+export function upcomingVersion(c: { scheduleVersions?: ScheduleVersions }, today: string) {
+  return (c.scheduleVersions || []).find((x) => x.from > today) || null;
+}
+
+/** The newest version: what the edit form starts from. */
+export const latestTime = (c: { time?: string; scheduleVersions?: ScheduleVersions }) => {
+  const v = c.scheduleVersions;
+  return v && v.length ? v[v.length - 1].time : c.time;
 };
 
 // Same order as the old DAY_ALIASES table.
