@@ -1,0 +1,68 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeSupabase, type Call } from "../helpers/fake-supabase";
+
+let answer: (c: Call) => any = () => ({ data: [] });
+let fake = fakeSupabase((c) => answer(c));
+let user: any = { id: "admin", roles: ["admin"] };
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase", () => ({ supabaseAdmin: () => fake.client }));
+vi.mock("@/lib/auth", () => ({ requireUser: async () => ({ user }) }));
+import { DELETE, PATCH } from "@/app/api/reimbursements/[id]/route";
+import { POST } from "@/app/api/reimbursements/route";
+
+const ctx = { params: Promise.resolve({ id: "r1" }) };
+const patch = (b: unknown) => PATCH(new Request("http://x", { method: "PATCH", body: JSON.stringify(b) }) as any, ctx);
+function world(closed: string[], status = "pending") {
+  answer = (c) => {
+    if (c.table === "official_reimbursements" && c.op === "select") return { data: { id: "r1", teacher_id: "t1", status } };
+    if (c.table === "official_payrolls") return { data: closed.map((m) => ({ month: m })) };
+    if (c.table === "official_teachers") return { data: { id: "t1" } };
+    return { data: null };
+  };
+}
+const update = () => fake.calls.find((c) => c.table === "official_reimbursements" && c.op === "update")?.payload as any;
+
+describe("reimbursements", () => {
+  beforeEach(() => { fake = fakeSupabase((c) => answer(c)); user = { id: "admin", roles: ["admin"] }; });
+
+  it("approval goes into 11/2026 while it is open", async () => {
+    world([]);
+    expect(await (await patch({ action: "approve" })).json()).toMatchObject({ payrollMonth: "2026-11" });
+    expect(update()).toMatchObject({ status: "approved", payroll_month: "2026-11" });
+  });
+  it("…and into the next open month once earlier ones are closed", async () => {
+    world(["2026-11", "2026-12"]);
+    await patch({ action: "approve" });
+    expect(update().payroll_month).toBe("2027-01");
+  });
+  it("rejecting needs a reason; decided items cannot be decided again", async () => {
+    world([]);
+    expect((await patch({ action: "reject" })).status).toBe(400);
+    await patch({ action: "reject", reason: "Không có hóa đơn đỏ" });
+    expect(update()).toMatchObject({ status: "rejected", reject_reason: "Không có hóa đơn đỏ" });
+    fake = fakeSupabase((c) => answer(c));
+    world([], "approved");
+    expect((await patch({ action: "approve" })).status).toBe(409);
+  });
+  it("only Admin approves", async () => {
+    user = { id: "u1", roles: ["teacher", "manager"] };
+    world([]);
+    expect((await patch({ action: "approve" })).status).toBe(403);
+  });
+  it("staff submit only with their own receipt path; Admin cannot submit", async () => {
+    user = { id: "u1", roles: ["teacher"] };
+    world([]);
+    const post = (b: unknown) => POST(new Request("http://x", { method: "POST", body: JSON.stringify(b) }) as any);
+    expect((await post({ amount: 230000, purpose: "Giấy in", purchaseDate: "2026-12-05", receiptPath: "receipts/t2/1.jpg" })).status).toBe(400);
+    expect((await post({ amount: 230000, purpose: "Giấy in", purchaseDate: "2026-12-05", receiptPath: "receipts/t1/1.jpg" })).status).toBe(200);
+    expect(fake.calls.find((c) => c.op === "insert")!.payload).toMatchObject({ teacher_id: "t1", amount: 230000, purpose: "Giấy in" });
+    user = { id: "a", roles: ["admin"] };
+    expect((await post({ amount: 1, purpose: "x", purchaseDate: "2026-12-05", receiptPath: "receipts/t1/1.jpg" })).status).toBe(400);
+  });
+  it("staff withdraw only their own pending request", async () => {
+    user = { id: "u1", roles: ["teacher"] };
+    answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t2", status: "pending" } });
+    expect((await DELETE(new Request("http://x") as any, ctx)).status).toBe(404);
+  });
+});
