@@ -56,6 +56,14 @@ describe("payroll loader", () => {
     expect(body.noCard).toEqual([{ userId: "u9", name: "Hoa" }]);
   });
 
+  it("a closed month is read from its snapshot, not recomputed", async () => {
+    const snap = { teacherId: "t1", total: 1234, items: [], unattended: [], missingRate: false };
+    answer = ((prev) => (c: Call) => (c.table === "official_payrolls" ? { data: [{ teacher_id: "t1", month: "2026-11", status: "paid", snapshot: snap, closed_at: "x", paid_at: "2026-12-10T03:00:00Z" }] } : prev(c)))(answer);
+    const body = await (await GET({ nextUrl: new URL("http://x/api/payroll?month=2026-11") } as any)).json();
+    const lan = body.rows.find((r: any) => r.teacherId === "t1");
+    expect(lan).toMatchObject({ status: "paid", line: snap, paidAt: "2026-12-10T03:00:00Z" });
+  });
+
   it("staff only get their own row; months before 11/2026 become 11/2026", async () => {
     user = { id: "u3", roles: ["teacher"] };
     answer = ((prev) => (c: Call) => (c.table === "official_teachers" && c.filters.some(([, k]) => k === "user_id") ? { data: { id: "t3" } } : prev(c)))(answer);

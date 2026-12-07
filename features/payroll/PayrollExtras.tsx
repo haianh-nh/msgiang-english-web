@@ -6,7 +6,7 @@ import { Button } from "@/components/ui";
 import { Dialog, Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiDelete, apiPatch, apiPost, swrFetcher } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import { dm, monthText, vnd, type PayrollRow } from "./derive";
+import { dm, monthText, transferNote, vnd, type PayrollRow } from "./derive";
 import s from "./payroll.module.css";
 
 export type Reimbursement = {
@@ -150,7 +150,99 @@ function ReceiptDialog({ item, onClose }: { item: Reimbursement; onClose: () => 
   );
 }
 
-/** Close / transfer / paid (Task 8). */
-export function PayrollActions(_: { row: PayrollRow; month: string; onDone: (m: string) => void }) {
-  return null;
+/** Per-row Admin actions: adjust, close (or reopen), transfer and mark paid. */
+export function PayrollActions({ row, month, onDone }: { row: PayrollRow; month: string; onDone: (m: string) => void }) {
+  const act = useAction();
+  const [adjusting, setAdjusting] = useState(false);
+  const [transfer, setTransfer] = useState(false);
+  const close = () => act.run(async () => {
+    await apiPost("/api/payroll/close", { teacherId: row.teacherId, month });
+    onDone(`Đã chốt lương tháng ${monthText(month)} của ${row.name}: ${vnd(row.line.total)}.`);
+  }, "Không chốt được.");
+  const reopen = () => act.run(async () => {
+    await apiDelete("/api/payroll/close", { teacherId: row.teacherId, month });
+    onDone(`Đã mở lại lương tháng ${monthText(month)} của ${row.name}.`);
+  }, "Không mở lại được.");
+  return (
+    <>
+      {row.status === "open" && <Button size="sm" variant="ghost" type="button" onClick={() => setAdjusting(true)}>Điều chỉnh</Button>}
+      {row.status === "open" && <Button size="sm" type="button" onClick={close} disabled={act.busy}>Chốt</Button>}
+      {row.status === "closed" && <Button size="sm" type="button" onClick={() => setTransfer(true)}>Chuyển tiền</Button>}
+      {row.status === "closed" && <Button size="sm" variant="ghost" type="button" onClick={reopen} disabled={act.busy}>Mở lại</Button>}
+      {row.status === "paid" && <small>Chuyển {row.paidAt ? dm(row.paidAt.slice(0, 10)) : ""}</small>}
+      {act.error && <small className={s.neg} role="alert">{act.error}</small>}
+      {adjusting && <AdjustDialog row={row} month={month} onClose={() => setAdjusting(false)} onDone={(m) => { setAdjusting(false); onDone(m); }} />}
+      {transfer && <TransferDialog row={row} month={month} onClose={() => setTransfer(false)} onDone={(m) => { setTransfer(false); onDone(m); }} />}
+    </>
+  );
+}
+
+function AdjustDialog({ row, month, onClose, onDone }: { row: PayrollRow; month: string; onClose: () => void; onDone: (m: string) => void }) {
+  const act = useAction();
+  const [v, setV] = useState({ sign: "+", amount: "", note: "" });
+  const add = () => act.run(async () => {
+    if (!Number(v.amount)) throw new Error("Nhập số tiền.");
+    if (!v.note.trim()) throw new Error("Nhập ghi chú.");
+    const amount = Number(v.amount) * (v.sign === "-" ? -1 : 1);
+    await apiPost("/api/payroll/adjustments", { teacherId: row.teacherId, month, amount, note: v.note.trim() });
+    onDone(`Đã ${amount > 0 ? "cộng" : "trừ"} ${vnd(Math.abs(amount))} vào lương ${row.name}.`);
+  }, "Không lưu được điều chỉnh.");
+  const remove = (id: string) => act.run(async () => {
+    await apiDelete("/api/payroll/adjustments", { id });
+    onDone("Đã xóa điều chỉnh.");
+  }, "Không xóa được.");
+  return (
+    <Dialog title={`Điều chỉnh lương · ${row.name}`} subtitle={`Tháng ${monthText(month)}`} size="sm" onClose={onClose} busy={act.busy} error={act.error}
+      footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Đóng</Button><Button type="button" onClick={add} disabled={act.busy}>Thêm</Button></>}>
+      {row.line.adjustmentItems.length > 0 && (
+        <table className={s.items}><tbody>
+          {row.line.adjustmentItems.map((a) => (
+            <tr key={a.id}><td>{a.note}</td><td className={s.num}>{vnd(a.amount)}</td><td><Button size="sm" variant="ghost" type="button" onClick={() => remove(a.id)}>Xóa</Button></td></tr>
+          ))}
+        </tbody></table>
+      )}
+      <div className={formGridClass}>
+        <Field label="Loại">
+          <select value={v.sign} onChange={(e) => setV({ ...v, sign: e.target.value })}><option value="+">Cộng (thưởng, phụ cấp)</option><option value="-">Trừ</option></select>
+        </Field>
+        <Field label="Số tiền (đ)"><input inputMode="numeric" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Ghi chú" full><input value={v.note} maxLength={300} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>
+      </div>
+    </Dialog>
+  );
+}
+
+function TransferDialog({ row, month, onClose, onDone }: { row: PayrollRow; month: string; onClose: () => void; onDone: (m: string) => void }) {
+  const act = useAction();
+  const q = useSWR<{ bank: { bankName: string; accountNumber: string; accountName: string } | null; qrUrl: string }>(`/api/payroll/profile?teacherId=${encodeURIComponent(row.teacherId)}`, swrFetcher as any);
+  const [copied, setCopied] = useState("");
+  const note = transferNote(month, row.name);
+  const copy = async (label: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(label); } catch { setCopied(""); } };
+  const paid = () => act.run(async () => {
+    await apiPost("/api/payroll/paid", { teacherId: row.teacherId, month });
+    onDone(`Đã ghi nhận chuyển ${vnd(row.line.total)} cho ${row.name}.`);
+  }, "Không ghi nhận được.");
+  const bank = q.data?.bank;
+  const lines: [string, string][] = bank ? [["Ngân hàng", bank.bankName], ["Số tài khoản", bank.accountNumber], ["Chủ tài khoản", bank.accountName], ["Số tiền", String(row.line.total)], ["Nội dung", note]] : [];
+  return (
+    <Dialog title={`Chuyển lương · ${row.name}`} subtitle={`Tháng ${monthText(month)} · ${vnd(row.line.total)}`} size="sm" onClose={onClose} busy={act.busy} error={act.error}
+      footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Đóng</Button><Button type="button" onClick={paid} disabled={act.busy || !bank}>{act.busy ? "Đang lưu…" : "Đã chuyển"}</Button></>}>
+      {!q.data ? <p className={noticeClass}>Đang tải tài khoản…</p> : !bank?.accountNumber ? (
+        <p className={noticeClass}>Chưa có tài khoản ngân hàng của {row.name}. Bấm Sửa lương để nhập.</p>
+      ) : (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {q.data.qrUrl ? <img className={s.qr} src={q.data.qrUrl} alt={`QR ngân hàng của ${row.name}`} /> : <p className={noticeClass}>Chưa có ảnh QR, chuyển theo số tài khoản.</p>}
+          {lines.map(([label, value]) => (
+            <div key={label} className={s.copyRow}>
+              <span>{label}</span>
+              <b>{label === "Số tiền" ? vnd(Number(value)) : value || "—"}</b>
+              {value && <Button size="sm" variant="ghost" type="button" onClick={() => copy(label, value)}>{copied === label ? "Đã chép" : "Chép"}</Button>}
+            </div>
+          ))}
+          <p className={noticeClass}>Quét QR hoặc chép số tài khoản bằng app ngân hàng, nhập đúng số tiền và nội dung. Chuyển xong bấm “Đã chuyển”.</p>
+        </>
+      )}
+    </Dialog>
+  );
 }
