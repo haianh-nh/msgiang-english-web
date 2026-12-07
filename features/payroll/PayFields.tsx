@@ -4,12 +4,14 @@ import { Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiPost, apiPut } from "@/lib/client/api";
 
 export type PayDraft = {
-  payType: "fixed" | "hourly"; baseSalary: string; hourlyRate: string; from: "this" | "next";
+  payType: "fixed" | "hourly"; baseSalary: string; hourlyRate: string; from: "prev" | "this" | "next";
+  /** Already has a rate: a first rate always starts at the first payroll month. */
+  hasRate: boolean;
   bankName: string; accountNumber: string; accountName: string; qrFile: File | null; qrUrl: string;
   /** Rate inputs touched: only then is a new rate saved. */
   payTouched: boolean;
 };
-export const emptyPay = (): PayDraft => ({ payType: "hourly", baseSalary: "", hourlyRate: "", from: "this", bankName: "", accountNumber: "", accountName: "", qrFile: null, qrUrl: "", payTouched: false });
+export const emptyPay = (): PayDraft => ({ payType: "hourly", baseSalary: "", hourlyRate: "", from: "this", bankName: "", accountNumber: "", accountName: "", qrFile: null, qrUrl: "", payTouched: false, hasRate: false });
 
 export function draftFromProfile(p: any): PayDraft {
   const last = (p?.rates || []).at(-1);
@@ -19,12 +21,19 @@ export function draftFromProfile(p: any): PayDraft {
     baseSalary: last?.baseSalary ? String(last.baseSalary) : "",
     hourlyRate: last ? String(last.hourlyRate) : "",
     bankName: p?.bank?.bankName || "", accountNumber: p?.bank?.accountNumber || "", accountName: p?.bank?.accountName || "",
-    qrUrl: p?.qrUrl || "",
+    qrUrl: p?.qrUrl || "", hasRate: !!last,
   };
 }
 
 const BANKS = ["Vietcombank", "VietinBank", "BIDV", "Agribank", "Techcombank", "MB Bank", "ACB", "VPBank", "TPBank", "Sacombank", "VIB", "SHB", "HDBank", "OCB", "MSB", "SeABank", "LPBank", "Eximbank", "Nam A Bank", "Bac A Bank", "Timo", "Cake"];
 const digits = (v: string) => v.replace(/\D/g, "");
+const FIRST_MONTH = "2026-11";
+/** "MM/YYYY" of the Vietnam month at an offset from now. */
+export function vnMonthText(offset: number) {
+  const d = new Date(Date.now() + 7 * 3600_000); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + offset);
+  const m = d.toISOString().slice(0, 7);
+  return { key: m, text: `${m.slice(5)}/${m.slice(0, 4)}` };
+}
 export const money = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
 
 export function payProblem(d: PayDraft): string {
@@ -68,13 +77,17 @@ export function PayFields({ value, onChange }: { value: PayDraft; onChange: (v: 
           <Field label="Lương cứng / tháng (đ)"><input inputMode="numeric" value={value.baseSalary} onChange={(e) => set({ baseSalary: digits(e.target.value) }, true)} /></Field>
         )}
         <Field label="Tiền / giờ (đ)"><input inputMode="numeric" value={value.hourlyRate} onChange={(e) => set({ hourlyRate: digits(e.target.value) }, true)} /></Field>
-        {value.payTouched && (
+        {value.payTouched && value.hasRate && (
           <Field label="Áp dụng">
             <select value={value.from} onChange={(e) => set({ from: e.target.value as PayDraft["from"] })}>
-              <option value="this">Từ tháng này</option>
-              <option value="next">Từ tháng sau</option>
+              {vnMonthText(-1).key >= FIRST_MONTH && <option value="prev">Từ tháng trước ({vnMonthText(-1).text}, nếu chưa chốt)</option>}
+              <option value="this">Từ tháng này ({vnMonthText(0).text})</option>
+              <option value="next">Từ tháng sau ({vnMonthText(1).text})</option>
             </select>
           </Field>
+        )}
+        {value.payTouched && !value.hasRate && (
+          <Field label="Áp dụng"><input readOnly value="Từ tháng 11/2026 (tháng đầu tính lương)" /></Field>
         )}
         <Field label="Ngân hàng">
           <input list="vn-banks" value={value.bankName} onChange={(e) => set({ bankName: e.target.value })} placeholder="Vietcombank" />

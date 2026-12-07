@@ -65,7 +65,7 @@ function AdminTable({ rows, noCard, month, onDone }: { rows: PayrollRow[]; noCar
       <div className={s.wrap}>
         <table className={s.table}>
           <thead>
-            <tr><th>Nhân viên</th><th className={s.num}>Giờ dạy</th><th className={s.num}>Lương cứng</th><th className={s.num}>Theo giờ / ±</th><th className={s.num}>Phạt</th><th className={s.num}>Hoàn tiền</th><th className={s.num}>Điều chỉnh</th><th className={s.num}>Tổng</th><th>Trạng thái</th><th /></tr>
+            <tr><th>Nhân viên</th><th className={s.num}>Giờ dạy</th><th className={s.num}>Lương cứng</th><th className={s.num} title="Tiền theo giờ dạy, dạy thay, dạy thêm; số âm là bị trừ">Tiền giờ</th><th className={s.num}>Phạt</th><th className={s.num}>Hoàn tiền</th><th className={s.num}>Điều chỉnh</th><th className={s.num}>Tổng</th><th>Trạng thái</th><th /></tr>
           </thead>
           <tbody>
             {rows.map((r) => {
@@ -78,15 +78,15 @@ function AdminTable({ rows, noCard, month, onDone }: { rows: PayrollRow[]; noCar
                       <button type="button" className="linkish" onClick={() => setOpen(open === r.teacherId ? null : r.teacherId)} aria-expanded={open === r.teacherId} style={{ all: "unset", cursor: "pointer", fontWeight: 800 }}>
                         {open === r.teacherId ? "▾" : "▸"} {r.name}
                       </button>
-                      <small>{l.payType === "fixed" ? "Lương cứng" : l.payType === "hourly" ? "Theo giờ" : "—"}{l.rate ? ` · ${vnd(l.rate.hourlyRate)}/giờ` : ""}</small>
+                      {l.rate && <small>{l.payType === "fixed" ? "Lương cứng" : "Theo giờ"} · {vnd(l.rate.hourlyRate)}/giờ</small>}
                     </td>
                     <td className={s.num}>{hours(l.hours)}</td>
                     <td className={s.num}>{l.base ? vnd(l.base) : "—"}</td>
-                    <td className={s.num}>{vnd(lessonPay(l))}</td>
+                    <td className={s.num}>{l.missingRate ? "—" : vnd(lessonPay(l))}</td>
                     <td className={`${s.num} ${l.penalties ? s.neg : ""}`}>{l.penalties ? vnd(-l.penalties) : "—"}</td>
                     <td className={s.num}>{l.reimbursements ? vnd(l.reimbursements) : "—"}</td>
                     <td className={s.num}>{l.adjustments ? vnd(l.adjustments) : "—"}</td>
-                    <td className={s.num}><b>{vnd(l.total)}</b></td>
+                    <td className={s.num}><b>{l.missingRate ? "—" : vnd(l.total)}</b></td>
                     <td>
                       <span className={s.badge} data-tone={r.status}>{STATUS_TEXT[r.status]}</span>
                       {r.status === "open" && warn.map((w) => <span key={w} className={s.badge} data-tone="warn" style={{ marginLeft: 4 }}>{w}</span>)}
@@ -125,7 +125,7 @@ function Detail({ line }: { line: PayLine }) {
   return (
     <div className={s.detail}>
       {line.unattended.length > 0 && (
-        <p className={s.notice}>Còn {line.unattended.length} buổi chưa điểm danh: {line.unattended.slice(0, 6).map((k) => { const [, d, , t] = k.split("|"); return `${dm(d)} ${t}`; }).join(", ")}{line.unattended.length > 6 ? "…" : ""}. Điểm danh bù ở Lịch dạy rồi mới chốt được.</p>
+        <p className={s.notice}>Còn {line.unattended.length} buổi chưa điểm danh: {line.unattended.slice(0, 8).map((k) => { const [, d, , t] = k.split("|"); const cls = line.items.find((i) => i.key === k)?.className; return `${cls ? cls + " " : ""}${dm(d)} ${t}`; }).join(", ")}{line.unattended.length > 8 ? "…" : ""}. Vào Lịch dạy để điểm danh bù, hoặc cho nghỉ nếu buổi đó không học, rồi mới chốt được.</p>
       )}
       {items.length ? (
         <table className={s.items} aria-label="Chi tiết buổi dạy">
@@ -134,7 +134,7 @@ function Detail({ line }: { line: PayLine }) {
               <tr key={i.key + i.type + n}>
                 <td>{dm(i.date)} {i.start}–{i.end}</td><td>{i.className}</td><td>{roleText(i.role)}</td><td>{ITEM_LABEL[i.type]}</td>
                 <td className={s.num}>{i.hours ? hours(i.hours) : ""}</td>
-                <td className={`${s.num} ${i.amount < 0 ? s.neg : ""}`}>{i.amount ? vnd(i.amount) : "trong lương cứng"}</td>
+                <td className={`${s.num} ${i.amount < 0 ? s.neg : ""}`}>{i.amount ? vnd(i.amount) : line.missingRate ? "—" : line.payType === "fixed" ? "trong lương cứng" : vnd(0)}</td>
               </tr>
             ))}
             {line.reimbursementItems.map((r) => <tr key={r.id}><td colSpan={4}>Hoàn tiền: {r.purpose}</td><td /><td className={`${s.num} ${s.pos}`}>{vnd(r.amount)}</td></tr>)}

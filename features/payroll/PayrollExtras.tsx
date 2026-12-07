@@ -163,10 +163,12 @@ export function PayrollActions({ row, month, onDone }: { row: PayrollRow; month:
     await apiDelete("/api/payroll/close", { teacherId: row.teacherId, month });
     onDone(`Đã mở lại lương tháng ${monthText(month)} của ${row.name}.`);
   }, "Không mở lại được.");
+  const now = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
+  const why = month >= now ? "Tháng chưa kết thúc" : row.line.missingRate ? "Chưa có mức lương" : row.line.unattended.length ? "Còn buổi chưa điểm danh" : "";
   return (
     <>
       {row.status === "open" && <Button size="sm" variant="ghost" type="button" onClick={() => setAdjusting(true)}>Điều chỉnh</Button>}
-      {row.status === "open" && <Button size="sm" type="button" onClick={close} disabled={act.busy}>Chốt</Button>}
+      {row.status === "open" && <Button size="sm" type="button" onClick={close} disabled={act.busy || !!why} title={why ? `${why}, chưa chốt được` : `Chốt lương tháng ${monthText(month)}`}>Chốt</Button>}
       {row.status === "closed" && <Button size="sm" type="button" onClick={() => setTransfer(true)}>Chuyển tiền</Button>}
       {row.status === "closed" && <Button size="sm" variant="ghost" type="button" onClick={reopen} disabled={act.busy}>Mở lại</Button>}
       {row.status === "paid" && <small>Chuyển {row.paidAt ? dm(row.paidAt.slice(0, 10)) : ""}</small>}

@@ -26,7 +26,19 @@ describe("payroll profile", () => {
     expect((await put({ teacherId: "t1", pay: { payType: "hourly", hourlyRate: 100000, from: "this" } })).status).toBe(403);
   });
 
+  it("a person's first rate applies from the first payroll month (11/2026), whatever was picked", async () => {
+    await put({ teacherId: "t1", pay: { payType: "fixed", baseSalary: 15000000, hourlyRate: 150000, from: "this" } });
+    expect(fake.calls.find((c) => c.op === "upsert")!.payload).toMatchObject({ effective_month: "2026-11" });
+  });
+
+  it("'tháng trước' rewrites last month while it is still open", async () => {
+    answer = (c) => (c.table === "official_staff_pay_rates" ? { data: [{ effective_month: "2026-11" }] } : { data: null });
+    await put({ teacherId: "t1", pay: { payType: "hourly", hourlyRate: 130000, from: "prev" } });
+    expect(fake.calls.find((c) => c.op === "upsert")!.payload).toMatchObject({ effective_month: "2026-11", hourly_rate: 130000 });
+  });
+
   it("'từ tháng sau' writes next month's rate; 'từ tháng này' this month", async () => {
+    answer = (c) => (c.table === "official_staff_pay_rates" ? { data: [{ effective_month: "2026-11" }] } : { data: null });
     await put({ teacherId: "t1", pay: { payType: "fixed", baseSalary: 8000000, hourlyRate: 120000, from: "next" } });
     expect(fake.calls.find((c) => c.op === "upsert")!.payload).toMatchObject({ teacher_id: "t1", pay_type: "fixed", base_salary: 8000000, hourly_rate: 120000, effective_month: "2027-01" });
     fake = fakeSupabase((c) => answer(c));
@@ -35,7 +47,7 @@ describe("payroll profile", () => {
   });
 
   it("refuses a rate for a month already closed", async () => {
-    answer = (c) => (c.table === "official_payrolls" ? { data: { month: "2026-12" } } : { data: null });
+    answer = (c) => (c.table === "official_payrolls" ? { data: { month: "2026-12" } } : c.table === "official_staff_pay_rates" ? { data: [{ effective_month: "2026-11" }] } : { data: null });
     const res = await put({ teacherId: "t1", pay: { payType: "hourly", hourlyRate: 100000, from: "this" } });
     expect(res.status).toBe(409);
     expect(fake.calls.some((c) => c.op === "upsert")).toBe(false);

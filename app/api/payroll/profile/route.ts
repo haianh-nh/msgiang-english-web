@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { ensureStaffCard, isMonthClosed, mapRate, signedQrUrl, vnMonth } from "@/lib/server/staff-pay";
+import { FIRST_PAYROLL_MONTH, ensureStaffCard, isMonthClosed, mapRate, signedQrUrl, vnMonth } from "@/lib/server/staff-pay";
 
 const isAdmin = (u: any) => Array.isArray(u?.roles) && u.roles.includes("admin");
 
@@ -54,9 +54,14 @@ export async function PUT(req: NextRequest) {
     const hourly = Number(body.pay.hourlyRate);
     if (!Number.isInteger(hourly) || hourly < 0) return NextResponse.json({ error: "Tiền/giờ phải là số nguyên không âm" }, { status: 400 });
     if (payType === "fixed" && (!Number.isInteger(base) || base <= 0)) return NextResponse.json({ error: "Nhập lương cứng" }, { status: 400 });
-    const month = body.pay.from === "next" ? vnMonth(1) : vnMonth(0);
+    // The first rate a person gets covers everything from the first payroll month; later ones
+    // apply from last month (while still open), this month or next month.
+    const { data: existing, error: exErr } = await sb.from("official_staff_pay_rates").select("effective_month").eq("teacher_id", teacherId).limit(1);
+    if (exErr) return NextResponse.json({ error: exErr.message }, { status: 500 });
+    const picked = body.pay.from === "next" ? vnMonth(1) : body.pay.from === "prev" ? vnMonth(-1) : vnMonth(0);
+    const month = !(existing || []).length ? FIRST_PAYROLL_MONTH : picked < FIRST_PAYROLL_MONTH ? FIRST_PAYROLL_MONTH : picked;
     if (await isMonthClosed(teacherId, month)) {
-      return NextResponse.json({ error: `Lương tháng ${month.slice(5)}/${month.slice(0, 4)} của người này đã chốt. Chọn áp dụng từ tháng sau.` }, { status: 409 });
+      return NextResponse.json({ error: `Lương tháng ${month.slice(5)}/${month.slice(0, 4)} của người này đã chốt. Chọn tháng khác.` }, { status: 409 });
     }
     const { error } = await sb.from("official_staff_pay_rates").upsert(
       { teacher_id: teacherId, pay_type: payType, base_salary: base, hourly_rate: hourly, effective_month: month, created_by: user.id, created_at: new Date().toISOString() },

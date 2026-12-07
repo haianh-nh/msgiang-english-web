@@ -44,12 +44,13 @@ describe("pay and bank in the staff dialog", () => {
     await userEvent.selectOptions(screen.getByLabelText("Cách tính lương"), "fixed");
     await userEvent.type(screen.getByLabelText("Lương cứng / tháng (đ)"), "8000000");
     await userEvent.type(screen.getByLabelText("Tiền / giờ (đ)"), "120000");
-    await userEvent.selectOptions(screen.getByLabelText("Áp dụng"), "next");
+    // A new person's first rate always starts at the first payroll month.
+    expect((screen.getByLabelText("Áp dụng") as HTMLInputElement).value).toBe("Từ tháng 11/2026 (tháng đầu tính lương)");
     await userEvent.type(screen.getByLabelText("Số tài khoản"), "0123456789");
     await userEvent.click(screen.getByRole("button", { name: "Tạo tài khoản" }));
     await screen.findByLabelText("Mật khẩu tạm");
     const put = calls.find((c) => c.url === "/api/payroll/profile" && c.method === "PUT")!;
-    expect(put.body).toMatchObject({ teacherId: "n1", pay: { payType: "fixed", baseSalary: 8000000, hourlyRate: 120000, from: "next" }, bank: { accountNumber: "0123456789" } });
+    expect(put.body).toMatchObject({ teacherId: "n1", pay: { payType: "fixed", baseSalary: 8000000, hourlyRate: 120000 }, bank: { accountNumber: "0123456789" } });
   });
 
   it("Lễ tân never sees pay fields nor calls payroll APIs", async () => {
