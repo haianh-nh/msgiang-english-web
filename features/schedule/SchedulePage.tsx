@@ -10,6 +10,7 @@ import type { TeacherLike } from "@/features/overview/derive";
 import { buildRoster } from "./attendance";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { SessionManageDialog } from "./SessionManageDialog";
+import { TutoringLauncher } from "@/features/makeup/TutoringLauncher";
 import { canManage } from "@/lib/client/roles";
 import { attendanceSummary, buildWeekSessions, sessionStatus, weekDays, weekStartOf, type ScheduleData, type StatusKey, type WeekClass, type WeekSession } from "./week";
 import s from "./schedule.module.css";
@@ -35,6 +36,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const [manage, setManage] = useState<{ key: string; mode: "cancel" | "cancelled" } | null>(null);
   const [now, setNow] = useState(() => fixedNow ?? Date.now());
   const [flash, setFlash] = useState("");
+  const [tutoring, setTutoring] = useState(false);
 
   useEffect(() => {
     if (fixedNow !== undefined) return;
@@ -120,6 +122,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
           <Button variant="ghost" size="sm" type="button" onClick={() => setWeekStart(addDaysYmd(weekStart, -7))}>‹ Tuần trước</Button>
           <Button variant="ghost" size="sm" type="button" onClick={() => setWeekStart(weekStartOf(today))} disabled={weekStart === weekStartOf(today)}>Tuần này</Button>
           <Button variant="ghost" size="sm" type="button" onClick={() => setWeekStart(addDaysYmd(weekStart, 7))}>Tuần sau ›</Button>
+          {isManager && <Button size="sm" type="button" onClick={() => setTutoring(true)}>+ Thêm lớp học kèm</Button>}
         </div>
       </header>
 
@@ -160,8 +163,13 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
 
       {isManager && (
         <p className={s.legacyLink}>
-          Bấm vào buổi học để điểm danh hoặc cho nghỉ; bấm buổi đã nghỉ để xếp dạy bù. Xếp học bù và lớp học kèm ở mục <a href="/hoc-bu">Học bù</a>.
+          Bấm vào buổi học để điểm danh hoặc cho nghỉ; bấm buổi đã nghỉ để xếp dạy bù. Xếp học sinh học bù ở mục <a href="/hoc-bu">Học bù</a>.
         </p>
+      )}
+
+      {tutoring && (
+        <TutoringLauncher today={today} onClose={() => setTutoring(false)}
+          onDone={(m) => { setTutoring(false); setFlash(m); scheduleQ.mutate(); classesQ.mutate(); }} />
       )}
 
       {open && (
