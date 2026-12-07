@@ -22,7 +22,14 @@ export async function GET() {
   if (response) return response;
 
   try {
-    const [classes, teachers] = await Promise.all([fetchClassesV48(user), fetchTeachersV48()]);
+    const [classes, all] = await Promise.all([fetchClassesV48(user), fetchTeachersV48()]);
+    // Teachers/TA only need names and their own row; other staff phones and e-mails stay private.
+    const teachers = canManage(user)
+      ? all
+      : all.map((t: any) => {
+          const own = t.userId === user.id || (!!user.phone && t.phone === user.phone);
+          return { id: t.id, userId: own ? t.userId : "", name: t.name, roles: t.roles, status: t.status, phone: own ? t.phone : "", email: "" };
+        });
     return NextResponse.json({ ok: true, classes, teachers });
   } catch (e:any) {
     return NextResponse.json({ error: e.message || "Không tải được danh sách lớp" }, { status: 500 });
