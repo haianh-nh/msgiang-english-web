@@ -49,6 +49,18 @@ describe("payroll loader", () => {
     expect(ls.find((l) => l.kind === "tutoring")).toMatchObject({ key: "k1|2026-11-21|Sat|09:00-09:30", teacherId: "t3", className: "Học kèm" });
   });
 
+  it("a lesson with saved attendance counts even when today's schedule no longer has that slot", async () => {
+    const prev = answer;
+    answer = (c) => (c.table === "official_attendance_sessions"
+      ? { data: [{ session_key: "c1|2026-11-08|Sun|15:30-17:00", saved: true, first_saved_at: "2026-11-08T10:00:00Z" }, { session_key: "gone|2026-11-08|Sun|15:30-17:00", saved: true }, { session_key: "c1|2026-11-01|Sun|09:00-10:00", saved: false }] }
+      : prev(c));
+    const ls = await lessonsOfMonth("2026-11");
+    const extra = ls.filter((l) => l.date === "2026-11-08");
+    expect(extra).toHaveLength(1);
+    expect(extra[0]).toMatchObject({ key: "c1|2026-11-08|Sun|15:30-17:00", kind: "regular", teacherId: "t1", taId: "t2", attended: true, start: "15:30", end: "17:00" });
+    expect(ls.some((l) => l.date === "2026-11-01")).toBe(false);
+  });
+
   it("Admin gets everyone (no Admin row) and accounts without a card", async () => {
     const res = await GET({ nextUrl: new URL("http://x/api/payroll?month=2026-11") } as any);
     const body = await res.json();

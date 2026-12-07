@@ -66,6 +66,19 @@ export async function lessonsOfMonth(month: string): Promise<Lesson[]> {
     const kind = String(m.source_session_key || "").startsWith("tutoring:") ? "tutoring" : "class_makeup";
     out.push(lesson(key, c, d, st, en, kind, m.teacher_id ? String(m.teacher_id) : c?.teacher_id ? String(c.teacher_id) : null));
   }
+  // Attendance saved under a slot the current schedule no longer produces (a schedule edited
+  // before versioning, or a lesson moved by hand) is still a lesson that was taught.
+  const known = new Set(out.map((l) => l.key));
+  for (const a of attRes.data || []) {
+    const key = String(a.session_key || "");
+    if (!a.saved || known.has(key)) continue;
+    const [cid, d, , time] = key.split("|");
+    const c = classes.get(cid);
+    const [st, en] = String(time || "").split("-");
+    if (!c || !d || !st || !en) continue;
+    out.push(lesson(key, c, d, st, en, isTutoringClass(c) ? "tutoring" : "regular", c.teacher_id ? String(c.teacher_id) : null));
+    known.add(key);
+  }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 }
 
