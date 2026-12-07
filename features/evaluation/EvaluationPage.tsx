@@ -10,7 +10,7 @@ import { matches } from "@/features/makeup/derive";
 import { scheduleLabel, type ClassRow } from "@/features/classes/derive";
 import { monthLabel } from "@/features/tuition/derive";
 import { average, blankEvaluation, canPublish, classesForMonth, classStats, fullScores, SKILLS, TEXT_FIELDS, type Evaluation, type SkillKey } from "./derive";
-import { drawEvaluationImage } from "./image";
+import { copyImage, drawEvaluationImage } from "./image";
 import s from "./evaluation.module.css";
 
 const addMonth = (m: string, n: number) => {
@@ -185,15 +185,24 @@ function ImageDialog({ target, month, ev, onClose }: { target: Target; month: st
   const [url] = useState(() => {
     try { return drawEvaluationImage(ev, target.studentName, target.cls.name, monthLabel(month)); } catch { return ""; }
   });
+  const [copyMsg, setCopyMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function copy() {
+    const r = await copyImage(url);
+    setCopyMsg(r === "ok"
+      ? { ok: true, text: "Đã sao chép ảnh. Mở Zalo, bấm vào ô chat rồi dán (Ctrl+V, hoặc nhấn giữ → Dán trên điện thoại)." }
+      : { ok: false, text: r === "unsupported" ? "Trình duyệt này không cho sao chép ảnh. Hãy bấm Tải ảnh PNG rồi gửi file." : "Không sao chép được ảnh. Thử lại, hoặc bấm Tải ảnh PNG." });
+  }
   const fileName = `danh-gia-${target.studentName.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").replace(/[^\w]+/g, "-")}-${month}.png`;
   return (
     <Dialog title={`Ảnh đánh giá · ${target.studentName}`} subtitle={monthLabel(month)} onClose={onClose} size="lg"
       footer={<>
         <Button variant="ghost" type="button" onClick={onClose}>Đóng</Button>
+        {url && <Button variant="ghost" type="button" onClick={copy}>Sao chép ảnh</Button>}
         {url && <a className={s.download} href={url} download={fileName}>Tải ảnh PNG</a>}
       </>}>
       {url ? <img className={s.preview} src={url} alt={`Ảnh đánh giá ${target.studentName}`} /> : <p className={dangerClass}>Trình duyệt không tạo được ảnh.</p>}
-      <p className={s.hint}>Tải ảnh về rồi gửi phụ huynh qua Zalo. Ảnh dọc cho dễ xem trên điện thoại; nhận xét dài sẽ tự thu nhỏ chữ, mục nào để trống thì không hiện.</p>
+      {copyMsg && <p className={copyMsg.ok ? s.copied : dangerClass} role="status">{copyMsg.text}</p>}
+      <p className={s.hint}>Sao chép rồi dán thẳng vào Zalo, hoặc tải ảnh về rồi gửi phụ huynh. Ảnh dọc cho dễ xem trên điện thoại; nhận xét dài sẽ tự thu nhỏ chữ, mục nào để trống thì không hiện.</p>
     </Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { average, canPublish, classesForMonth, classStats, fullScores } from "@/features/evaluation/derive";
 import { wrapLines } from "@/features/evaluation/image";
 
@@ -67,5 +67,27 @@ describe("evaluation image fitting", async () => {
   });
   it("level words", () => {
     expect([1, 2, 3, 4, 5].map(levelOf)).toEqual(["Cần hỗ trợ thêm", "Đang tiến bộ", "Khá", "Tốt", "Rất tốt"]);
+  });
+});
+
+describe("copyImage", async () => {
+  const { copyImage } = await import("@/features/evaluation/image");
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  it("writes a PNG ClipboardItem", async () => {
+    const write = vi.fn(async () => {});
+    class FakeItem { constructor(public items: Record<string, unknown>) {} }
+    vi.stubGlobal("ClipboardItem", FakeItem);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["x"], { type: "image/png" }))));
+    Object.defineProperty(navigator, "clipboard", { value: { write }, configurable: true });
+    expect(await copyImage(png)).toBe("ok");
+    const item = (write.mock.calls[0] as unknown as [FakeItem[]])[0][0];
+    expect(Object.keys(item.items)).toEqual(["image/png"]);
+  });
+  it("reports unsupported browsers and failures", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    expect(await copyImage(png)).toBe("unsupported");
+    vi.stubGlobal("ClipboardItem", class { constructor(public items: unknown) {} });
+    Object.defineProperty(navigator, "clipboard", { value: { write: async () => { throw new Error("denied"); } }, configurable: true });
+    expect(await copyImage(png)).toBe("failed");
   });
 });
