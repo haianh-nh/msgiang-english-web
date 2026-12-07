@@ -44,7 +44,7 @@ describe("ReimbursementPanel", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Yêu cầu ứng tiền, 1 chờ duyệt" }));
     expect(await screen.findByRole("button", { name: "Chờ duyệt (1)" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Từ chối (1)" }));
-    expect(screen.getByText("Lý do: Thiếu hóa đơn")).toBeTruthy();
+    expect(screen.getByText((t) => t.includes("Lý do từ chối: Thiếu hóa đơn"))).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Chờ duyệt (1)" }));
     await userEvent.click(screen.getByRole("button", { name: "Duyệt" }));
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith("Đã duyệt 230.000đ cho Cô Lan, cộng vào lương tháng 11/2026."));

@@ -16,9 +16,10 @@ export type Reimbursement = {
 const STATUS: Record<Reimbursement["status"], string> = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };
 
 /** Ứng tiền mua đồ (staff side): submit and follow their own requests. Admin uses ReimbursementsButton. */
-export function ReimbursementPanel({ onChanged }: { admin: boolean; month: string; onChanged: (m: string) => void }) {
+export function ReimbursementPanel({ onChanged }: { admin?: boolean; month?: string; onChanged: (m: string) => void }) {
   const q = useSWR<{ items: Reimbursement[] }>("/api/reimbursements", swrFetcher as any);
   const [adding, setAdding] = useState(false);
+  const [viewing, setViewing] = useState<Reimbursement | null>(null);
   const act = useAction();
   const items = q.data?.items || [];
   const changed = (m: string) => { q.mutate(); onChanged(m); };
@@ -30,31 +31,49 @@ export function ReimbursementPanel({ onChanged }: { admin: boolean; month: strin
 
   return (
     <section className={s.card} aria-label="Ứng tiền mua đồ">
-      <div className={s.head}>
-        <h2>Ứng tiền mua đồ</h2>
-        <Button size="sm" type="button" onClick={() => setAdding(true)}>+ Gửi yêu cầu ứng tiền</Button>
-      </div>
+      <h2>Ứng tiền mua đồ</h2>
       {act.error && <p className={s.notice} role="alert">{act.error}</p>}
       {items.length ? (
-        <table className={s.items}>
-          <tbody>
-            {items.map((r) => (
-              <tr key={r.id}>
-                <td>{r.purchaseDate ? dm(r.purchaseDate) : ""}</td>
-                <td>{r.purpose}{r.status === "rejected" && r.rejectReason ? <small> — {r.rejectReason}</small> : null}</td>
-                <td className={s.num}>{vnd(r.amount)}</td>
-                <td>
-                  <span className={s.badge} data-tone={r.status === "approved" ? "paid" : r.status === "rejected" ? "warn" : undefined}>{STATUS[r.status]}</span>
-                  {r.status === "approved" && r.payrollMonth && <small> vào lương T{monthText(r.payrollMonth)}</small>}
-                </td>
-                <td>{r.status === "pending" && <Button size="sm" variant="ghost" type="button" onClick={() => withdraw(r)} disabled={act.busy}>Rút</Button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : <p className={s.sub}>Mua đồ cho trung tâm bằng tiền của bạn? Gửi kèm ảnh hóa đơn; Admin duyệt xong sẽ cộng vào lương.</p>}
+        <ul className={s.reqs}>
+          {items.map((r) => (
+            <RequestItem key={r.id} r={r} onView={() => setViewing(r)}>
+              {r.status === "pending" && <Button size="sm" variant="ghost" type="button" onClick={() => withdraw(r)} disabled={act.busy}>Rút lại</Button>}
+            </RequestItem>
+          ))}
+        </ul>
+      ) : <p className={s.empty}>Bạn tự bỏ tiền mua đồ cho trung tâm? Gửi số tiền kèm ảnh hóa đơn, Admin duyệt xong sẽ cộng vào lương.</p>}
+      <Button block type="button" onClick={() => setAdding(true)}>+ Gửi yêu cầu ứng tiền</Button>
+      {viewing && <ReceiptDialog item={viewing} onClose={() => setViewing(null)} />}
       {adding && <SubmitDialog onClose={() => setAdding(false)} onDone={() => { setAdding(false); changed("Đã gửi yêu cầu ứng tiền. Admin sẽ duyệt."); }} />}
     </section>
+  );
+}
+
+const TONE: Record<Reimbursement["status"], string> = { pending: "pending", approved: "paid", rejected: "warn" };
+
+/** One ứng tiền request: receipt thumbnail, purpose, amount, status. */
+function RequestItem({ r, admin, onView, children }: { r: Reimbursement; admin?: boolean; onView: () => void; children?: React.ReactNode }) {
+  return (
+    <li className={s.req}>
+      <button type="button" className={s.thumb} onClick={onView} disabled={!r.receiptUrl} aria-label={`Xem hóa đơn ${r.purpose}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {r.receiptUrl ? <img src={r.receiptUrl} alt="" /> : <span aria-hidden>🧾</span>}
+      </button>
+      <div>
+        {admin && <b>{r.name}</b>}
+        <p>{r.purpose}</p>
+        <small>
+          {r.purchaseDate ? `Mua ngày ${dm(r.purchaseDate)}` : ""}
+          {r.status === "approved" && r.payrollMonth ? `, vào lương tháng ${monthText(r.payrollMonth)}` : ""}
+          {r.status === "rejected" && r.rejectReason ? `. Lý do từ chối: ${r.rejectReason}` : ""}
+        </small>
+      </div>
+      <div className={s.reqSide}>
+        <span className={s.reqAmt}>{vnd(r.amount)}</span>
+        <span className={s.badge} data-tone={TONE[r.status]}>{STATUS[r.status]}</span>
+        {children && <div className={s.actions}>{children}</div>}
+      </div>
+    </li>
   );
 }
 
@@ -95,30 +114,22 @@ function ReimbursementsDialog({ onClose, onChanged }: { onClose: () => void; onC
         footer={<Button variant="ghost" type="button" onClick={onClose}>Đóng</Button>}>
         <div className={s.tabs} role="group" aria-label="Lọc theo trạng thái">
           {TABS.map((t) => (
-            <Button key={t} size="sm" variant="ghost" type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
+            <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
               {STATUS[t]} ({all.filter((r) => r.status === t).length})
-            </Button>
+            </button>
           ))}
         </div>
-        {!q.data ? <p className={noticeClass}>Đang tải…</p> : !items.length ? <p className={s.sub}>Không có yêu cầu nào.</p> : (
-          <table className={s.items}>
-            <tbody>
-              {items.map((r) => (
-                <tr key={r.id}>
-                  <td><b>{r.name}</b><br /><small>{r.purchaseDate ? `Mua ${dm(r.purchaseDate)}` : ""}</small></td>
-                  <td>{r.purpose}{r.status === "rejected" && r.rejectReason ? <><br /><small>Lý do: {r.rejectReason}</small></> : null}{r.status === "approved" && r.payrollMonth ? <><br /><small>Vào lương T{monthText(r.payrollMonth)}</small></> : null}</td>
-                  <td className={s.num}><b>{vnd(r.amount)}</b></td>
-                  <td>
-                    <div className={s.actions}>
-                      {r.receiptUrl && <Button size="sm" variant="ghost" type="button" onClick={() => setViewing(r)}>Xem hóa đơn</Button>}
-                      {r.status === "pending" && <Button size="sm" type="button" onClick={() => approve(r)} disabled={act.busy}>Duyệt</Button>}
-                      {r.status === "pending" && <Button size="sm" variant="ghost" type="button" onClick={() => setRejecting(r)} disabled={act.busy}>Từ chối</Button>}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {!q.data ? <p className={s.empty}>Đang tải…</p> : !items.length ? <p className={s.empty}>{tab === "pending" ? "Không có yêu cầu nào đang chờ duyệt." : "Chưa có yêu cầu nào."}</p> : (
+          <ul className={s.reqs}>
+            {items.map((r) => (
+              <RequestItem key={r.id} r={r} admin onView={() => setViewing(r)}>
+                {r.status === "pending" && <>
+                  <Button size="sm" variant="ghost" type="button" onClick={() => setRejecting(r)} disabled={act.busy}>Từ chối</Button>
+                  <Button size="sm" type="button" onClick={() => approve(r)} disabled={act.busy}>Duyệt</Button>
+                </>}
+              </RequestItem>
+            ))}
+          </ul>
         )}
       </Dialog>
       {viewing && <ReceiptDialog item={viewing} onClose={() => setViewing(null)} />}
@@ -193,49 +204,80 @@ export function closeBlocker(row: PayrollRow, month: string): string {
 }
 
 /** The payslip itself: summary lines, total, then every lesson. Used by Admin and by staff. */
+const STEP_TEXT = ["Đang tính", "Đã chốt", "Đã chuyển"] as const;
+
+/** Where this month's pay is: Đang tính → Đã chốt → Đã chuyển. */
+export function PaySteps({ row }: { row: PayrollRow }) {
+  const at = row.status === "paid" ? 2 : row.status === "closed" ? 1 : 0;
+  const when = [null, row.closedAt, row.paidAt];
+  return (
+    <ol className={s.steps} aria-label="Trạng thái lương">
+      {STEP_TEXT.map((t, i) => (
+        <li key={t} data-done={i < at || (i === 2 && at === 2) || undefined} data-now={i === at && at < 2 || undefined} aria-current={i === at ? "step" : undefined}>
+          {t}
+          {when[i] && <small>ngày {dm(String(when[i]).slice(0, 10))}</small>}
+          {i === 0 && at === 0 && <small>Cập nhật theo điểm danh</small>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The payslip itself: summary lines with leaders, the total, then every lesson. Admin and staff see the same slip. */
 export function Payslip({ row, month }: { row: PayrollRow; month: string }) {
   const l = row.line;
   const lines = payslipLines(l);
-  const [all, setAll] = useState(false);
   const items = l.items.filter((i) => i.type !== "late");
+  const lessons = new Set(items.map((i) => i.key)).size;
   return (
-    <div className={s.slip}>
-      <div className={s.slipHead}>
-        <div><b>PHIẾU LƯƠNG THÁNG {monthText(month)}</b><span>{row.name}</span></div>
-        <div className={s.slipRate}>{l.rate ? <>{l.payType === "fixed" ? "Lương cứng" : "Lương theo giờ"}<br />{vnd(l.rate.hourlyRate)}/giờ</> : "Chưa có mức lương"}</div>
+    <article className={s.slip} aria-label={`Phiếu lương tháng ${monthText(month)} của ${row.name}`}>
+      <header className={s.slipBand}>
+        <b>Phiếu lương tháng {monthText(month)}</b>
+        <span>Ms.Giang English</span>
+      </header>
+      <div className={s.slipWho}>
+        <div>
+          <h3>{row.name}</h3>
+          <p>{l.rate ? `${l.payType === "fixed" ? "Lương cứng" : "Lương theo giờ"}, ${vnd(l.rate.hourlyRate)} một giờ` : "Chưa có mức lương"}</p>
+        </div>
+        <span className={s.badge} data-tone={row.status}>{STATUS_TEXT[row.status]}</span>
       </div>
-      {l.unattended.length > 0 && (
-        <p className={s.notice}>Còn {l.unattended.length} buổi chưa điểm danh: {l.unattended.slice(0, 8).map((k) => { const [, d, , t] = k.split("|"); const cls = l.items.find((i) => i.key === k)?.className; return `${cls ? cls + " " : ""}${dm(d)} ${t}`; }).join(", ")}{l.unattended.length > 8 ? "…" : ""}. Điểm danh bù ở Lịch dạy, hoặc cho nghỉ nếu buổi đó không học.</p>
-      )}
-      <table className={s.slipTable}>
-        <tbody>
-          <tr><td>Tổng giờ dạy</td><td>{hours(l.hours)}</td><td /></tr>
+      <div className={s.slipBody}>
+        {l.unattended.length > 0 && (
+          <p className={s.notice}>Còn {l.unattended.length} buổi chưa điểm danh: {l.unattended.slice(0, 8).map((k) => { const [, d, , t] = k.split("|"); const cls = l.items.find((i) => i.key === k)?.className; return `${cls ? cls + " " : ""}${dm(d || "")} ${t || ""}`.trim(); }).join(", ")}{l.unattended.length > 8 ? "…" : ""}. Điểm danh bù ở Lịch dạy, hoặc cho nghỉ nếu buổi đó không học.</p>
+        )}
+        <dl className={s.lines}>
+          <div className={s.line}><dt>Tổng giờ dạy <small>{lessons} buổi</small></dt><dd>{hours(l.hours)}</dd></div>
           {lines.map((x) => (
-            <tr key={x.label}>
-              <td>{x.label}</td><td>{x.detail}</td>
-              <td className={`${s.num} ${x.amount !== null && x.amount < 0 ? s.neg : ""}`}>{x.amount === null ? <small>trong lương cứng</small> : l.missingRate ? "—" : vnd(x.amount)}</td>
-            </tr>
+            <div className={s.line} key={x.label}>
+              <dt>{x.label}{x.detail && <small>{x.detail}</small>}</dt>
+              {x.amount === null ? <dd className={s.inBase}>trong lương cứng</dd>
+                : <dd className={x.amount < 0 ? s.neg : undefined}>{l.missingRate ? "—" : vnd(x.amount)}</dd>}
+            </div>
           ))}
-          <tr className={s.slipTotal}><td colSpan={2}>TỔNG NHẬN</td><td className={s.num}>{l.missingRate ? "—" : vnd(l.total)}</td></tr>
-        </tbody>
-      </table>
-      {items.length > 0 && (
-        <details open={all} onToggle={(e) => setAll((e.target as HTMLDetailsElement).open)}>
-          <summary>Chi tiết từng buổi ({new Set(items.map((i) => i.key)).size} buổi)</summary>
-          <table className={s.items} aria-label="Chi tiết buổi dạy">
-            <tbody>
-              {items.map((i, n) => (
-                <tr key={i.key + i.type + n}>
-                  <td>{dm(i.date)} {i.start}–{i.end}</td><td>{i.className}</td><td>{roleText(i.role)}</td><td>{ITEM_LABEL[i.type]}{l.unattended.includes(i.key) ? " · chưa điểm danh" : ""}</td>
-                  <td className={s.num}>{i.hours ? hours(i.hours) : ""}</td>
-                  <td className={`${s.num} ${i.amount < 0 ? s.neg : ""}`}>{i.amount ? vnd(i.amount) : l.missingRate ? "—" : l.payType === "fixed" ? "trong lương cứng" : vnd(0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      )}
-    </div>
+        </dl>
+        <div className={s.total}><span>Tổng nhận</span><b>{l.missingRate ? "—" : vnd(l.total)}</b></div>
+        {items.length > 0 && (
+          <details className={s.lessons}>
+            <summary>Xem từng buổi ({lessons} buổi)</summary>
+            <table className={s.lessonTable}>
+              <tbody>
+                {items.map((i, n) => (
+                  <tr key={i.key + i.type + n} data-miss={l.unattended.includes(i.key) || undefined}>
+                    <td>{dm(i.date)}<br />{i.start}–{i.end}</td>
+                    <td>{i.className}{l.unattended.includes(i.key) && <><br /><small className={s.neg}>chưa điểm danh</small></>}</td>
+                    <td>{roleText(i.role)}</td>
+                    <td><span className={s.tag} data-t={i.type}>{ITEM_LABEL[i.type]}</span></td>
+                    <td className={s.num}>{i.hours ? hours(i.hours) : ""}</td>
+                    <td className={`${s.num} ${i.amount < 0 ? s.neg : ""}`}>{i.amount ? vnd(i.amount) : l.missingRate ? "—" : l.payType === "fixed" ? "" : vnd(0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -266,8 +308,9 @@ export function PayslipDialog({ row, month, onClose, onDone }: { row: PayrollRow
   const copy = async () => { try { await navigator.clipboard.writeText(payslipText(row, month)); setCopied(true); } catch { setCopied(false); } };
   return (
     <>
-      <Dialog title={`Lương tháng ${monthText(month)} · ${row.name}`} subtitle={STATUS_TEXT[row.status] + (row.paidAt ? ` ngày ${dm(row.paidAt.slice(0, 10))}` : "")} size="lg" onClose={onClose} busy={act.busy} error={act.error}
+      <Dialog title={`Lương của ${row.name}`} subtitle={row.paidAt ? `Đã chuyển ngày ${dm(row.paidAt.slice(0, 10))}` : row.closedAt ? `Đã chốt ngày ${dm(row.closedAt.slice(0, 10))}` : `Tháng ${monthText(month)}, chưa chốt`} size="lg" onClose={onClose} busy={act.busy} error={act.error}
         footer={<>
+          {row.status === "open" && why && <span className={s.closeWhy}>{why}, chưa chốt được</span>}
           <Button variant="ghost" type="button" onClick={copy}>{copied ? "Đã chép phiếu" : "Chép phiếu lương"}</Button>
           <Button variant="ghost" type="button" onClick={() => printSlip(row, month)}>In / PDF</Button>
           {row.status === "open" && <Button variant="ghost" type="button" onClick={() => setAdjusting(true)} disabled={act.busy}>Điều chỉnh</Button>}
@@ -275,8 +318,7 @@ export function PayslipDialog({ row, month, onClose, onDone }: { row: PayrollRow
           {row.status === "closed" && <Button variant="ghost" type="button" onClick={reopen} disabled={act.busy}>Hủy chốt</Button>}
           {row.status === "closed" && <Button type="button" onClick={() => setTransfer(true)}>Chuyển tiền</Button>}
         </>}>
-        {row.status === "open" && why && <p className={noticeClass}>{why}, chưa chốt được.</p>}
-        <Payslip row={row} month={month} />
+        <div className={s.slipStage}><Payslip row={row} month={month} /></div>
       </Dialog>
       {adjusting && <AdjustDialog row={row} month={month} onClose={() => setAdjusting(false)} onDone={(m) => { setAdjusting(false); onDone(m); }} />}
       {transfer && <TransferDialog row={row} month={month} onClose={() => setTransfer(false)} onDone={(m) => { setTransfer(false); onDone(m); }} />}
@@ -332,24 +374,27 @@ function TransferDialog({ row, month, onClose, onDone }: { row: PayrollRow; mont
   const bank = q.data?.bank;
   const lines: [string, string][] = bank ? [["Ngân hàng", bank.bankName], ["Số tài khoản", bank.accountNumber], ["Chủ tài khoản", bank.accountName], ["Số tiền", String(row.line.total)], ["Nội dung", note]] : [];
   return (
-    <Dialog title={`Chuyển lương · ${row.name}`} subtitle={`Tháng ${monthText(month)} · ${vnd(row.line.total)}`} size="sm" onClose={onClose} busy={act.busy} error={act.error}
+    <Dialog title={`Chuyển lương cho ${row.name}`} subtitle={`Lương tháng ${monthText(month)}`} onClose={onClose} busy={act.busy} error={act.error}
       footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Đóng</Button><Button type="button" onClick={paid} disabled={act.busy || !bank}>{act.busy ? "Đang lưu…" : "Đã chuyển"}</Button></>}>
-      {!q.data ? <p className={noticeClass}>Đang tải tài khoản…</p> : !bank?.accountNumber ? (
-        <p className={noticeClass}>Chưa có tài khoản ngân hàng của {row.name}. Bấm Sửa lương để nhập.</p>
+      {!q.data ? <p className={s.empty}>Đang tải tài khoản…</p> : !bank?.accountNumber ? (
+        <p className={noticeClass}>Chưa có tài khoản ngân hàng của {row.name}. Nhập ở trang Giáo viên (Sửa nhân viên → Lương &amp; ngân hàng).</p>
       ) : (
-        <>
+        <div className={s.transfer}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {q.data.qrUrl ? <img className={s.qr} src={q.data.qrUrl} alt={`QR ngân hàng của ${row.name}`} /> : <p className={noticeClass}>Chưa có ảnh QR, chuyển theo số tài khoản.</p>}
-          {lines.map(([label, value]) => (
-            <div key={label} className={s.copyRow}>
-              <span>{label}</span>
-              <b>{label === "Số tiền" ? vnd(Number(value)) : value || "—"}</b>
-              {value && <Button size="sm" variant="ghost" type="button" onClick={() => copy(label, value)}>{copied === label ? "Đã chép" : "Chép"}</Button>}
-            </div>
-          ))}
-          <p className={noticeClass}>Quét QR hoặc chép số tài khoản bằng app ngân hàng, nhập đúng số tiền và nội dung. Chuyển xong bấm “Đã chuyển”.</p>
-        </>
+          {q.data.qrUrl ? <img className={s.qr} src={q.data.qrUrl} alt={`Mã QR ngân hàng của ${row.name}`} /> : <div className={s.qrEmpty}>Chưa có ảnh QR. Chuyển theo số tài khoản bên cạnh.</div>}
+          <div>
+            <div className={s.payTo}><span className={s.sub}>Số tiền cần chuyển</span><span className={s.bigAmount}>{vnd(row.line.total)}</span></div>
+            {lines.map(([label, value]) => (
+              <div key={label} className={s.copyRow}>
+                <span>{label}</span>
+                <b>{label === "Số tiền" ? vnd(Number(value)) : value || "—"}</b>
+                {value ? <Button size="sm" variant="ghost" type="button" onClick={() => copy(label, value)}>{copied === label ? "Đã chép" : "Chép"}</Button> : <span />}
+              </div>
+            ))}
+          </div>
+        </div>
       )}
+      {bank?.accountNumber && <p className={s.sub}>Quét QR hoặc chép số tài khoản vào app ngân hàng, nhập đúng số tiền và nội dung. Chuyển xong bấm “Đã chuyển”.</p>}
     </Dialog>
   );
 }
