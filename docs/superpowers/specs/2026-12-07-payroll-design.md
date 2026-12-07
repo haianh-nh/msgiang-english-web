@@ -1,6 +1,6 @@
 # Lương nhân viên — thiết kế
 
-Ngày: 2026-12-07 · Trạng thái: chờ duyệt
+Ngày: 2026-12-07 · Trạng thái: đã chốt các câu hỏi (23:17)
 
 ## Mục đích
 Tính lương tháng cho mọi nhân viên (trừ Admin) từ giờ dạy thực tế trên web, ghi nhận dạy thay, phạt điểm danh muộn, hoàn tiền mua đồ; Admin chốt và chuyển tiền bằng QR ngân hàng của từng người. Bắt đầu từ **tháng 11/2026** (trả ngày 10/12).
@@ -22,7 +22,10 @@ Nhân viên = hồ sơ trong `official_teachers` gắn với tài khoản không
 
 ## Mức lương
 - **Theo giờ:** nhập tiền/giờ. Lương = tổng giờ dạy × tiền/giờ.
-- **Lương cứng:** nhập lương cứng + tiền/giờ. Lương = lương cứng + giờ dạy thay người khác × tiền/giờ − giờ người khác dạy thay mình × tiền/giờ − giờ lớp mình nghỉ vì "Giáo viên nghỉ" × tiền/giờ.
+- **Lương cứng:** nhập lương cứng + tiền/giờ. Lương = lương cứng
+  + (giờ dạy thay người khác + giờ dạy bù + giờ học kèm) × tiền/giờ
+  − (giờ người khác dạy thay mình + giờ lớp mình nghỉ vì "Giáo viên nghỉ") × tiền/giờ.
+  Giờ lớp thường của chính mình nằm trong lương cứng.
 - Đổi mức: chọn "từ tháng này" hoặc "từ tháng sau" → lưu lịch sử theo tháng (`effective_month`). Tháng đã chốt giữ số đã chốt.
 
 ## Giờ dạy
@@ -74,5 +77,8 @@ Tính lương trên server từ dữ liệu buổi học có sẵn (không bắt
 
 ## Quyết định của người viết (có thể sửa)
 - TA được tính đủ giờ như GV, cùng tiền/giờ của chính TA.
-- Buổi dạy bù/học kèm của người lương cứng: xem mục Câu hỏi mở.
 - Tháng 11: **không** áp phạt điểm danh muộn hồi tố (52/125 buổi tháng 11 được lưu sau 0h, khi chưa có quy định). Phạt áp từ ngày tính năng lên web thật.
+- Lễ tân/nhân viên chưa có hồ sơ: tạo hồ sơ khi Admin nhập lương; họ cũng xuất hiện trong danh sách chọn người dạy thay.
+
+## Đã chốt với người dùng
+1 tất cả nhân viên trừ Admin · 2 lương cứng: tiền giờ cho dạy thay/nghỉ · 3 phạt điểm danh sau 0h, mức trong Cài đặt, GV và TA chia đôi · 4 dạy thay GV và TA, bất kỳ ai · 5 chỉ Admin duyệt · 6 QR tải lên thủ công trong phần ngân hàng · 7 có điều chỉnh khác · 8 đổi mức từ tháng này / tháng sau · 9 bắt đầu tháng 11 · 10 chỉ xem lương của mình · lớp nghỉ chỉ trừ khi "Giáo viên nghỉ" · chặn chốt khi còn buổi chưa điểm danh · hoàn tiền vào kỳ gần nhất chưa chốt · lương cứng dạy bù/học kèm được cộng tiền giờ.
