@@ -15,6 +15,11 @@ import { canManage } from "@/lib/client/roles";
 import { attendanceSummary, buildWeekSessions, sessionStatus, weekDays, weekStartOf, type ScheduleData, type StatusKey, type WeekClass, type WeekSession } from "./week";
 import s from "./schedule.module.css";
 
+// The card's status text; the kind of lesson has its own label (Học kèm, Dạy bù, 1-1).
+const STATUS_TEXT: Record<StatusKey, string> = { todo: "Chưa dạy", live: "Đang dạy", done: "Đã dạy", unattended: "Chưa điểm danh", cancelled: "Nghỉ" };
+/** One-to-one classes are named "… 1-1" (also "1 kèm 1"). */
+export const isOneOnOne = (name: string) => /(^|\s|\()1\s*[-–]\s*1(\b|$)|1\s*kèm\s*1/i.test(name || "");
+
 const COUNT_ORDER: [StatusKey, string][] = [
   ["done", "Đã dạy"],
   ["live", "Đang dạy"],
@@ -71,27 +76,40 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const summaryOf = (x: WeekSession) => attendanceSummary(schedule?.attendanceSessions?.["att_" + x.key]);
   const weekAbsent = sessions.reduce((n, x) => n + (summaryOf(x)?.absent || 0), 0);
 
+  // Students of other classes placed into a regular lesson.
+  const incomingMakeups = (x: WeekSession) =>
+    x.kind === "regular" && !x.cancelled
+      ? ((schedule as any)?.makeupPlans || []).filter((p: any) => p.targetSessionKey === x.key && (p.status || "scheduled") === "scheduled").length
+      : 0;
+
   const card = (x: WeekSession) => {
     const st = statusOf(x);
     const sum = x.cancelled ? null : summaryOf(x);
+    const oneOnOne = isOneOnOne(x.className);
+    const substitute = x.kind === "class_makeup" && !!x.teacherId && x.teacherId !== classes.find((c) => c.id === x.classId)?.teacherId;
+    const incoming = incomingMakeups(x);
     const body = (
       <>
         <span className={s.cardTime}>{x.start}–{x.end}</span>
         <span className={s.cardClass}>{x.className}</span>
-        {x.teacher && <span className={s.cardMeta}>{x.teacher}</span>}
+        {x.teacher && <span className={s.cardMeta}>{x.teacher}{substitute ? " (dạy thay)" : ""}</span>}
         <span className={s.cardFoot}>
-          <span className={s.pill} data-status={st.key}>{st.label}</span>
+          {x.kind === "tutoring" && <span className={s.kind} data-kind="tutoring">Học kèm</span>}
+          {x.kind === "class_makeup" && <span className={s.kind} data-kind="class_makeup">Dạy bù</span>}
+          {oneOnOne && <span className={s.kind} data-kind="one">1-1</span>}
+          <span className={s.pill} data-status={st.key}>{STATUS_TEXT[st.key]}</span>
           {x.cancelled ? <span className={s.cardMeta}>{x.cancelReason}</span> : <span className={s.cardMeta}>{rosterSize(x)} HS</span>}
           {sum && sum.absent > 0 && <span className={s.tag} data-tone="red">Vắng {sum.absent}</span>}
           {sum && sum.late > 0 && <span className={s.tag} data-tone="amber">Muộn {sum.late}</span>}
+          {incoming > 0 && <span className={s.tag} data-tone="blue">+{incoming} học bù</span>}
         </span>
         {x.cancelled && x.makeup && <span className={s.cardMeta}>Dạy bù {shortDate(x.makeup.date)} {x.makeup.start}</span>}
       </>
     );
-    if (x.cancelled && !isManager) return <div key={x.key} className={s.card} data-status={st.key}>{body}</div>;
+    if (x.cancelled && !isManager) return <div key={x.key} className={s.card} data-status={st.key} data-kind={x.kind}>{body}</div>;
     if (x.cancelled) {
       return (
-        <button key={x.key} type="button" className={s.card} data-status={st.key}
+        <button key={x.key} type="button" className={s.card} data-status={st.key} data-kind={x.kind}
           aria-label={`${x.className} ${x.start}–${x.end}, ${st.label}${sum?.absent ? `, vắng ${sum.absent}` : ""}`} onClick={() => setManage({ key: x.key, mode: "cancelled" })}>
           {body}
         </button>
@@ -103,7 +121,8 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
         type="button"
         className={s.card}
         data-status={st.key}
-        aria-label={`${x.className} ${x.start}–${x.end}, ${st.label}${sum?.absent ? `, vắng ${sum.absent}` : ""}`}
+        data-kind={x.kind}
+        aria-label={`${x.className} ${x.start}–${x.end}, ${x.kind === "tutoring" ? "học kèm, " : x.kind === "class_makeup" ? "dạy bù, " : ""}${STATUS_TEXT[st.key]}${sum?.absent ? `, vắng ${sum.absent}` : ""}`}
         onClick={() => setOpenKey(x.key)}
       >
         {body}
@@ -133,6 +152,12 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
           ))}
           <span className={s.pill} data-status="unattended">Lượt vắng: {weekAbsent}</span>
         </div>
+      )}
+      {ready && (
+        <p className={s.legend} aria-label="Chú thích">
+          Viền trái: <i data-status="todo" /> chưa dạy <i data-status="live" /> đang dạy <i data-status="done" /> đã dạy <i data-status="unattended" /> quá giờ chưa điểm danh <i data-status="cancelled" /> nghỉ ·
+          Nhãn: <span className={s.kind} data-kind="tutoring">Học kèm</span> <span className={s.kind} data-kind="class_makeup">Dạy bù</span> <span className={s.kind} data-kind="one">1-1</span> <span className={s.tag} data-tone="blue">+n học bù</span>
+        </p>
       )}
 
       {flash && <p className={s.flash} role="status">{flash}</p>}
