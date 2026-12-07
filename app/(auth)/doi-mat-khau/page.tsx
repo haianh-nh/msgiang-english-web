@@ -20,7 +20,7 @@ export default async function ChangePasswordPage() {
       <div className={s.card}>
         <h2>Đổi mật khẩu</h2>
         <p className={s.sub}>{user.mustChangePassword ? "Bạn cần đổi mật khẩu được cấp lần đầu." : "Đặt mật khẩu mới cho tài khoản của bạn."}</p>
-        <ChangePasswordForm />
+        <ChangePasswordForm needCurrent={!user.mustChangePassword} />
       </div>
     </main>
   );

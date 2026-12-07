@@ -36,7 +36,8 @@ export async function GET() {
       tables[table] = [];
       errors[table] = error.message;
     } else {
-      tables[table] = data || [];
+      // Password hashes never leave the server, not even in an Admin backup file.
+      tables[table] = table === "official_users" ? (data || []).map(({ password_hash: _p, ...rest }: any) => rest) : data || [];
     }
   }
 
@@ -44,6 +45,7 @@ export async function GET() {
     app: "Ms.Giang English Center",
     version: "official-backend-v9",
     exportedAt: new Date().toISOString(),
+    note: "official_users without password_hash",
     exportedBy: { id: user.id, name: user.name, phone: user.phone },
     tables,
     errors,

@@ -1,0 +1,82 @@
+"use client";
+
+import { useState } from "react";
+import useSWR from "swr";
+import { Button, ErrorState, Skeleton } from "@/components/ui";
+import { Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
+import { ChangePasswordForm } from "@/features/auth/ChangePasswordForm";
+import { apiPost, swrFetcher } from "@/lib/client/api";
+import { roleLabel } from "@/lib/client/roles";
+import { useSession } from "@/lib/client/session";
+import { useAction } from "@/lib/client/use-action";
+import s from "@/features/teachers/teachers.module.css";
+
+type Settings = { center_name: string; tuition_per_session?: number; session_capacity: number };
+
+export function SettingsPage() {
+  const { user } = useSession();
+  const admin = !!user?.roles?.includes("admin");
+  const [flash, setFlash] = useState("");
+  return (
+    <div className={s.page}>
+      <header className={s.head}>
+        <div>
+          <h1>{admin ? "Cài đặt" : "Tài khoản"}</h1>
+          <p className={s.sub}>{user?.name} · {user ? roleLabel(user) : ""} · {user?.phone}</p>
+        </div>
+      </header>
+      {flash && <p className={s.flash} role="status">{flash}</p>}
+      {admin && <CenterSettings onSaved={setFlash} />}
+      <section className={s.section} aria-labelledby="pw">
+        <h2 id="pw">Đổi mật khẩu</h2>
+        <ChangePasswordForm needCurrent onDone={() => setFlash("Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.")} />
+      </section>
+      {admin && (
+        <section className={s.section} aria-labelledby="bk">
+          <h2 id="bk">Sao lưu dữ liệu</h2>
+          <p className={noticeClass}>Tải toàn bộ dữ liệu về một file JSON (không gồm mật khẩu). Giữ file ở nơi an toàn: trong đó có SĐT phụ huynh và học phí.</p>
+          <div className={s.row}><a className="btnLink" href="/api/backup/export" download><Button type="button" variant="ghost">Tải file sao lưu</Button></a></div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function CenterSettings({ onSaved }: { onSaved: (msg: string) => void }) {
+  const q = useSWR<{ settings: Settings }>("/api/settings", swrFetcher as any);
+  const act = useAction();
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  if (q.error) return <ErrorState message={(q.error as Error).message} onRetry={() => q.mutate()} />;
+  if (!q.data) return <Skeleton lines={3} />;
+  const cur = q.data.settings;
+  const v = draft ?? { center_name: cur.center_name, tuition_per_session: String(cur.tuition_per_session ?? ""), session_capacity: String(cur.session_capacity) };
+  const changed = (k: keyof Settings) => String(v[k]).trim() !== String(cur[k] ?? "");
+
+  async function save() {
+    const price = Number(v.tuition_per_session), cap = Number(v.session_capacity);
+    if (!v.center_name.trim()) return act.setError("Nhập tên trung tâm.");
+    if (!Number.isInteger(price) || price < 0) return act.setError("Đơn giá phải là số nguyên không âm.");
+    if (!Number.isInteger(cap) || cap < 1 || cap > 100) return act.setError("Sĩ số tối đa từ 1 đến 100.");
+    const keys = (["center_name", "tuition_per_session", "session_capacity"] as const).filter(changed);
+    if (!keys.length) return act.setError("Chưa có thay đổi.");
+    const ok = await act.run(async () => {
+      for (const key of keys) await apiPost("/api/settings", { key, value: String(v[key]).trim() });
+    }, "Không lưu được cài đặt.");
+    await q.mutate();
+    if (ok) { setDraft(null); onSaved("Đã lưu cài đặt trung tâm."); }
+  }
+
+  return (
+    <section className={s.section} aria-labelledby="ct">
+      <h2 id="ct">Trung tâm</h2>
+      <div className={formGridClass}>
+        <Field label="Tên trung tâm" full><input value={v.center_name} onChange={(e) => setDraft({ ...v, center_name: e.target.value })} /></Field>
+        <Field label="Học phí mỗi buổi (đ)"><input value={v.tuition_per_session} inputMode="numeric" onChange={(e) => setDraft({ ...v, tuition_per_session: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Sĩ số tối đa mỗi buổi"><input value={v.session_capacity} inputMode="numeric" onChange={(e) => setDraft({ ...v, session_capacity: e.target.value.replace(/\D/g, "") })} /></Field>
+      </div>
+      {changed("tuition_per_session") && <p className={noticeClass}>Đơn giá mới áp dụng ngay cho mọi tháng chưa gửi tin và chưa nộp, kể cả tiền nợ cũ của những tháng đó. Tháng đã gửi tin hoặc đã nộp giữ số cũ.</p>}
+      {act.error && <p className={s.error} role="alert">{act.error}</p>}
+      <div className={s.row}><Button type="button" onClick={save} disabled={act.busy}>{act.busy ? "Đang lưu…" : "Lưu cài đặt"}</Button></div>
+    </section>
+  );
+}

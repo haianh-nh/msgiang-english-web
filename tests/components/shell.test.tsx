@@ -55,11 +55,11 @@ describe("AppShell", () => {
     expect(within(sheet).getAllByRole("link")).toHaveLength(5);
   });
 
-  it("bottom nav shows all items when there are 5 or fewer", () => {
+  it("teacher bottom nav: 4 links + Thêm (Học bù, Tài khoản)", () => {
     asUser("teacher");
     render(<AppShell><p>x</p></AppShell>);
     const bottom = screen.getByRole("navigation", { name: "Menu nhanh" });
-    expect(within(bottom).getAllByRole("link")).toHaveLength(5);
-    expect(within(bottom).queryByRole("button", { name: /Thêm/ })).toBeNull();
+    expect(within(bottom).getAllByRole("link")).toHaveLength(4);
+    expect(within(bottom).getByRole("button", { name: /Thêm/ })).toBeTruthy();
   });
 });

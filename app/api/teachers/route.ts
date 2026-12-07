@@ -4,30 +4,12 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { hashPassword } from "@/lib/password";
 import { fetchTeachersV48 } from "@/lib/classes";
 import { PUBLIC_USER_SELECT, TEACHER_BASE_SELECT } from "@/lib/db-selects";
-
-const ALLOWED_ROLES = new Set(["admin", "manager", "teacher", "ta"]);
+import { canTouchAccount, nextRoles, rolesFromLegacy, selfEditProblem, tempPassword as makeTempPassword } from "@/lib/server/staff-policy";
 
 function normalizePhone(v: any) {
   const s = String(v || "").trim();
   if (s === "admin") return "admin";
   return s.replace(/\D/g, "");
-}
-
-function normalizeRoles(value: any, actor: any) {
-  const roles = Array.isArray(value) ? value : [value].filter(Boolean);
-  let clean = roles.map(String).filter((r) => ALLOWED_ROLES.has(r));
-  if (!clean.length) clean = ["teacher"];
-  if (!canAdmin(actor)) clean = clean.filter((r) => r !== "admin");
-  if (!clean.includes("teacher") && !clean.includes("ta") && !clean.includes("admin")) clean.push("teacher");
-  return Array.from(new Set(clean));
-}
-
-function roleValueToRoles(role: any, actor: any) {
-  const r = String(role || "teacher");
-  if (r === "admin" && canAdmin(actor)) return ["admin"];
-  if (r === "manager") return ["teacher", "manager"];
-  if (r === "ta") return ["ta"];
-  return ["teacher"];
 }
 
 async function fullTeacher(id: string) {
@@ -75,8 +57,9 @@ export async function POST(req: NextRequest) {
   const name = String(body.name || "").trim();
   const phone = normalizePhone(body.phone);
   const email = String(body.email || "").trim();
-  const roles = body.roles ? normalizeRoles(body.roles, user) : roleValueToRoles(body.role, user);
-  const tempPassword = String(body.password || Math.floor(100000 + Math.random() * 900000));
+  const roles = nextRoles(user, [], body.roles ?? rolesFromLegacy(body.role) ?? ["teacher"]);
+  // The temporary password is always generated here; a chosen one is not accepted.
+  const tempPassword = makeTempPassword();
 
   if (!name || !phone) return NextResponse.json({ error: "Thiếu tên hoặc SĐT/tài khoản" }, { status: 400 });
 
@@ -87,14 +70,9 @@ export async function POST(req: NextRequest) {
   const { data: existingUser } = await supabase.from("official_users").select(PUBLIC_USER_SELECT).eq("phone", phone).maybeSingle();
 
   if (existingUser) {
-    const { data, error } = await supabase
-      .from("official_users")
-      .update({ name, email, roles, status: "active", password_hash, must_change_password: true, updated_at: new Date().toISOString() })
-      .eq("id", existingUser.id)
-      .select(PUBLIC_USER_SELECT)
-      .single();
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    appUser = data;
+    // Creating a teacher with an existing account's phone used to reset that account's password and
+    // roles (an Admin's included). Existing accounts are edited or reset explicitly instead.
+    return NextResponse.json({ error: "Số điện thoại này đã có tài khoản. Hãy sửa nhân sự đó hoặc đặt lại mật khẩu." }, { status: 409 });
   } else {
     const { data, error } = await supabase
       .from("official_users")
@@ -147,17 +125,32 @@ export async function PATCH(req: NextRequest) {
   const name = String(body.name ?? teacher.name ?? "").trim();
   const phone = normalizePhone(body.phone ?? teacher.phone);
   const email = String(body.email ?? teacher.email ?? "").trim();
-  const status = String(body.status ?? teacher.status ?? "active");
-  const roles = body.roles ? normalizeRoles(body.roles, user) : roleValueToRoles(body.role || "teacher", user);
+  const status = String(body.status ?? teacher.status ?? "active") === "inactive" ? "inactive" : "active";
 
   if (!name || !phone) return NextResponse.json({ error: "Thiếu tên hoặc số điện thoại" }, { status: 400 });
+
+  let currentRoles: string[] = [];
+  if (teacher.user_id) {
+    const { data: cur } = await supabase.from("official_users").select("roles,phone").eq("id", teacher.user_id).maybeSingle();
+    currentRoles = Array.isArray(cur?.roles) ? cur!.roles : [];
+  }
+  if (!canTouchAccount(user, currentRoles)) {
+    return NextResponse.json({ error: "Chỉ Admin được sửa tài khoản Admin / Quản lí / Lễ tân" }, { status: 403 });
+  }
+  const roles = nextRoles(user, currentRoles, body.roles ?? rolesFromLegacy(body.role));
+  const selfProblem = selfEditProblem(user.id, String(teacher.user_id || ""), roles, status, user);
+  if (selfProblem) return NextResponse.json({ error: selfProblem }, { status: 400 });
+  if (phone !== normalizePhone(teacher.phone)) {
+    const { data: clash } = await supabase.from("official_users").select("id").eq("phone", phone).maybeSingle();
+    if (clash && clash.id !== teacher.user_id) return NextResponse.json({ error: "Số điện thoại này đã thuộc tài khoản khác" }, { status: 409 });
+  }
 
   let userId = teacher.user_id;
   if (!userId) {
     const { data: existingUser } = await supabase.from("official_users").select(PUBLIC_USER_SELECT).eq("phone", phone).maybeSingle();
-    if (existingUser) userId = existingUser.id;
+    if (existingUser) return NextResponse.json({ error: "Số điện thoại này đã có tài khoản khác" }, { status: 409 });
     else {
-      const password_hash = await hashPassword(String(Math.floor(100000 + Math.random() * 900000)));
+      const password_hash = await hashPassword(makeTempPassword());
       const { data: newUser, error: ue } = await supabase
         .from("official_users")
         .insert({ name, phone, email, roles, status, password_hash, must_change_password: true })
@@ -210,8 +203,8 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Không thể xóa chính tài khoản đang đăng nhập" }, { status: 400 });
   }
 
-  if (roles.includes("admin") && !canAdmin(user)) {
-    return NextResponse.json({ error: "Chỉ Admin mới được xóa tài khoản Admin" }, { status: 403 });
+  if (!canTouchAccount(user, roles)) {
+    return NextResponse.json({ error: "Chỉ Admin được xóa tài khoản Admin / Quản lí / Lễ tân" }, { status: 403 });
   }
 
   const { data: endedAssignments, error: endedAssignmentError } = await supabase

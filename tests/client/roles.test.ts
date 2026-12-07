@@ -8,8 +8,8 @@ const user = (...roles: Role[]): SessionUser => ({
 const FULL = ["overview", "classes", "schedule", "homework", "evaluation", "teachers", "tuition", "makeup", "settings"];
 
 describe("navFor (matches navItems() of the old app)", () => {
-  it("teacher", () => expect(navFor(user("teacher"))).toEqual(["overview", "schedule", "homework", "evaluation", "makeup"]));
-  it("ta", () => expect(navFor(user("ta"))).toEqual(["overview", "schedule", "homework", "evaluation", "makeup"]));
+  it("teacher", () => expect(navFor(user("teacher"))).toEqual(["overview", "schedule", "homework", "evaluation", "makeup", "settings"]));
+  it("ta", () => expect(navFor(user("ta"))).toEqual(["overview", "schedule", "homework", "evaluation", "makeup", "settings"]));
   it("teacher + manager", () => expect(navFor(user("teacher", "manager"))).toEqual(FULL));
   it("receptionist", () =>
     expect(navFor(user("receptionist"))).toEqual(["overview", "classes", "schedule", "homework", "evaluation", "teachers", "makeup", "settings"]));

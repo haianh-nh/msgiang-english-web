@@ -44,7 +44,8 @@ const CORE: RouteKey[] = ["overview", "classes", "schedule", "homework", "evalua
  */
 export function navFor(u: SessionUser): RouteKey[] {
   if (has(u, "admin") || has(u, "manager")) return [...CORE, "teachers", "tuition", "makeup", "settings"];
-  if (isTeaching(u)) return [...CORE.filter((k) => k !== "classes"), "makeup"];
+  // Teachers get "Tài khoản" too: before, they had no way to change their own password.
+  if (isTeaching(u)) return [...CORE.filter((k) => k !== "classes"), "makeup", "settings"];
   if (has(u, "receptionist")) return [...CORE, "teachers", "makeup", "settings"];
   return ["overview"];
 }
