@@ -23,6 +23,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Giới hạn sĩ số không hợp lệ" }, { status: 400 });
   }
 
+  if (key === "late_attendance_penalty" && (!Number.isInteger(Number(value)) || Number(value) < 0)) {
+    return NextResponse.json({ error: "Tiền phạt không hợp lệ" }, { status: 400 });
+  }
+  if (key === "late_penalty_from" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return NextResponse.json({ error: "Ngày bắt đầu phạt không hợp lệ" }, { status: 400 });
+  }
+
   try {
     await setSetting(key, value, user.id);
     return NextResponse.json({ ok: true, settings: await getSettings() });

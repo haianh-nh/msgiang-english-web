@@ -11,7 +11,7 @@ import { useSession } from "@/lib/client/session";
 import { useAction } from "@/lib/client/use-action";
 import s from "@/features/teachers/teachers.module.css";
 
-type Settings = { center_name: string; tuition_per_session?: number; session_capacity: number };
+type Settings = { center_name: string; tuition_per_session?: number; session_capacity: number; late_attendance_penalty?: number; late_penalty_from?: string };
 
 export function SettingsPage() {
   const { user } = useSession();
@@ -49,7 +49,10 @@ function CenterSettings({ onSaved }: { onSaved: (msg: string) => void }) {
   if (q.error) return <ErrorState message={(q.error as Error).message} onRetry={() => q.mutate()} />;
   if (!q.data) return <Skeleton lines={3} />;
   const cur = q.data.settings;
-  const v = draft ?? { center_name: cur.center_name, tuition_per_session: String(cur.tuition_per_session ?? ""), session_capacity: String(cur.session_capacity) };
+  const v = draft ?? {
+    center_name: cur.center_name, tuition_per_session: String(cur.tuition_per_session ?? ""), session_capacity: String(cur.session_capacity),
+    late_attendance_penalty: String(cur.late_attendance_penalty ?? ""), late_penalty_from: String(cur.late_penalty_from ?? ""),
+  };
   const changed = (k: keyof Settings) => String(v[k]).trim() !== String(cur[k] ?? "");
 
   async function save() {
@@ -57,7 +60,9 @@ function CenterSettings({ onSaved }: { onSaved: (msg: string) => void }) {
     if (!v.center_name.trim()) return act.setError("Nhập tên trung tâm.");
     if (!Number.isInteger(price) || price < 0) return act.setError("Đơn giá phải là số nguyên không âm.");
     if (!Number.isInteger(cap) || cap < 1 || cap > 100) return act.setError("Sĩ số tối đa từ 1 đến 100.");
-    const keys = (["center_name", "tuition_per_session", "session_capacity"] as const).filter(changed);
+    if (changed("late_attendance_penalty") && (!Number.isInteger(Number(v.late_attendance_penalty)) || Number(v.late_attendance_penalty) < 0)) return act.setError("Tiền phạt phải là số nguyên không âm.");
+    if (changed("late_penalty_from") && !/^\d{4}-\d{2}-\d{2}$/.test(v.late_penalty_from)) return act.setError("Chọn ngày bắt đầu phạt.");
+    const keys = (["center_name", "tuition_per_session", "session_capacity", "late_attendance_penalty", "late_penalty_from"] as const).filter(changed);
     if (!keys.length) return act.setError("Chưa có thay đổi.");
     const ok = await act.run(async () => {
       for (const key of keys) await apiPost("/api/settings", { key, value: String(v[key]).trim() });
@@ -72,8 +77,11 @@ function CenterSettings({ onSaved }: { onSaved: (msg: string) => void }) {
       <div className={formGridClass}>
         <Field label="Tên trung tâm" full><input value={v.center_name} onChange={(e) => setDraft({ ...v, center_name: e.target.value })} /></Field>
         <Field label="Học phí mỗi buổi (đ)"><input value={v.tuition_per_session} inputMode="numeric" onChange={(e) => setDraft({ ...v, tuition_per_session: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Phạt điểm danh muộn (đ/buổi)"><input value={v.late_attendance_penalty} inputMode="numeric" onChange={(e) => setDraft({ ...v, late_attendance_penalty: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Áp dụng phạt từ ngày"><input type="date" value={v.late_penalty_from} onChange={(e) => setDraft({ ...v, late_penalty_from: e.target.value })} /></Field>
         <Field label="Sĩ số tối đa mỗi buổi"><input value={v.session_capacity} inputMode="numeric" onChange={(e) => setDraft({ ...v, session_capacity: e.target.value.replace(/\D/g, "") })} /></Field>
       </div>
+      <p className={noticeClass}>Phạt khi buổi học được điểm danh lần đầu sau 0 giờ đêm của ngày học. Buổi có TA thì giáo viên và TA mỗi người chịu một nửa.</p>
       {changed("tuition_per_session") && <p className={noticeClass}>Đơn giá mới áp dụng ngay cho mọi tháng chưa gửi tin và chưa nộp, kể cả tiền nợ cũ của những tháng đó. Tháng đã gửi tin hoặc đã nộp giữ số cũ.</p>}
       {act.error && <p className={s.error} role="alert">{act.error}</p>}
       <div className={s.row}><Button type="button" onClick={save} disabled={act.busy}>{act.busy ? "Đang lưu…" : "Lưu cài đặt"}</Button></div>

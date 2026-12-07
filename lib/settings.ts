@@ -4,6 +4,10 @@ export type OfficialSettings = {
   tuition_per_session: number;
   session_capacity: number;
   center_name: string;
+  /** Payroll: deducted when a lesson's attendance is first saved after 00:00 of the lesson day. */
+  late_attendance_penalty: number;
+  /** Payroll: lessons before this date are never penalised (YYYY-MM-DD). */
+  late_penalty_from: string;
 };
 
 const SETTINGS_TTL_MS = 60_000;
@@ -15,6 +19,8 @@ function defaultSettings(): OfficialSettings {
     tuition_per_session: 70000,
     session_capacity: 15,
     center_name: "Ms.Giang English Center",
+    late_attendance_penalty: 0,
+    late_penalty_from: "2026-12-08",
   };
 }
 
@@ -37,6 +43,8 @@ export async function getSettings(options: { force?: boolean } = {}): Promise<Of
       tuition_per_session: Number(map.get("tuition_per_session") || fallback.tuition_per_session),
       session_capacity: Number(map.get("session_capacity") || fallback.session_capacity),
       center_name: String(map.get("center_name") || fallback.center_name),
+      late_attendance_penalty: Math.max(0, Number(map.get("late_attendance_penalty") || 0)),
+      late_penalty_from: /^\d{4}-\d{2}-\d{2}$/.test(String(map.get("late_penalty_from") || "")) ? String(map.get("late_penalty_from")) : fallback.late_penalty_from,
     };
     settingsCache = { value, expiresAt: Date.now() + SETTINGS_TTL_MS };
     return value;
@@ -50,7 +58,7 @@ export async function getSettings(options: { force?: boolean } = {}): Promise<Of
 }
 
 export async function setSetting(key: string, value: string, updatedBy?: string) {
-  const allowed = new Set(["tuition_per_session", "session_capacity", "center_name"]);
+  const allowed = new Set(["tuition_per_session", "session_capacity", "center_name", "late_attendance_penalty", "late_penalty_from"]);
   if (!allowed.has(key)) throw new Error("Invalid setting key");
   const { error } = await supabaseAdmin()
     .from("official_settings")

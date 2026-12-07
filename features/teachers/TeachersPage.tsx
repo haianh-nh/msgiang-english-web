@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { Dialog, Field, dangerClass, formGridClass, noticeClass } from "@/components/ui/Dialog";
-import { apiDelete, apiPatch, apiPost, swrFetcher } from "@/lib/client/api";
+import { apiDelete, apiGet, apiPatch, apiPost, swrFetcher } from "@/lib/client/api";
+import { draftFromProfile, emptyPay, PayFields, payProblem, savePay, type PayDraft } from "@/features/payroll/PayFields";
+
+const payFilled = (d: PayDraft) => d.payTouched || !!d.bankName || !!d.accountNumber || !!d.accountName || !!d.qrFile;
 import { useSession } from "@/lib/client/session";
 import { useAction } from "@/lib/client/use-action";
 import { assignments, canEdit, choicesFor, filterTeachers, primaryRole, roleText, ROLE_CHOICES, type ClassLite, type Filters, type RoleChoice, type Teacher } from "./derive";
@@ -17,6 +20,9 @@ export function TeachersPage() {
   const { user } = useSession();
   const tq = useSWR<{ teachers: Teacher[] }>("/api/teachers", swrFetcher as any);
   const cq = useSWR<{ classes: ClassLite[] }>("/api/classes", swrFetcher as any);
+  const isAdminUser = !!user?.roles?.includes("admin");
+  const payQ = useSWR<{ staff: { teacherId: string | null; rate: unknown; bankReady: boolean }[] }>(isAdminUser ? "/api/payroll/staff" : null, swrFetcher as any);
+  const payOf = (id: string) => payQ.data?.staff?.find((x) => x.teacherId === id);
   const [f, setF] = useState<Filters>({ q: "", role: "", status: "" });
   const [editing, setEditing] = useState<Teacher | "new" | null>(null);
   const [resetting, setResetting] = useState<Teacher | null>(null);
@@ -32,6 +38,7 @@ export function TeachersPage() {
     setFlash(msg);
     tq.mutate();
     cq.mutate();
+    payQ.mutate();
   };
 
   return (
@@ -82,6 +89,9 @@ export function TeachersPage() {
                 <p className={s.meta}>{[t.phone, t.email].filter(Boolean).join(" · ") || "Chưa có liên hệ"}</p>
                 {t.status === "inactive" && <p className={s.warn}>Đã nghỉ · không đăng nhập được</p>}
                 {t.mustChangePassword && t.status !== "inactive" && <p className={s.warn}>Chưa đổi mật khẩu được cấp</p>}
+                {isAdminUser && payQ.data?.staff && !t.roles.includes("admin") && (!payOf(t.id)?.rate || !payOf(t.id)?.bankReady) && (
+                  <p className={s.warn}>{!payOf(t.id)?.rate ? "Chưa có thông tin lương" : "Chưa có tài khoản ngân hàng"}</p>
+                )}
                 {t.note && <p className={s.meta}>{t.note}</p>}
                 {list.length ? (
                   <ul className={s.classes} aria-label="Lớp đang dạy">
@@ -127,18 +137,30 @@ function TeacherDialog({ teacher, onClose, onSaved }: { teacher: Teacher | null;
   const initialRole = teacher ? primaryRole(teacher.roles) : "teacher";
   const [v, setV] = useState({ name: teacher?.name || "", phone: teacher?.phone || "", email: teacher?.email || "", note: teacher?.note || "", status: teacher?.status === "inactive" ? "inactive" : "active", role: initialRole as RoleChoice });
   const self = !!teacher && teacher.userId === user?.id;
+  // Pay and bank: Admin only, in the same dialog (create and edit).
+  const admin = !!user?.roles?.includes("admin");
+  const [pay, setPay] = useState<PayDraft>(emptyPay());
+  const [payLoaded, setPayLoaded] = useState(!teacher);
+  useEffect(() => {
+    if (!admin || !teacher) return;
+    apiGet(`/api/payroll/profile?teacherId=${encodeURIComponent(teacher.id)}`).then((p) => { setPay(draftFromProfile(p)); setPayLoaded(true); }).catch(() => setPayLoaded(true));
+  }, [admin, teacher]);
 
   async function save() {
     if (!v.name.trim() || !v.phone.trim()) return act.setError("Nhập tên và số điện thoại.");
+    const payErr = admin ? payProblem(pay) : "";
+    if (payErr) return act.setError(payErr);
     const roles = ROLE_CHOICES.find((c) => c.value === v.role)!.roles;
     const body: Record<string, unknown> = { name: v.name.trim(), phone: v.phone.trim(), email: v.email.trim() };
     await act.run(async () => {
       if (!teacher) {
         const r = await apiPost<{ teacher: Teacher; tempPassword: string }>("/api/teachers", { ...body, roles });
+        if (admin && payFilled(pay)) await savePay({ teacherId: r.teacher.id }, pay);
         onSaved(`Đã thêm ${r.teacher.name}.`, { title: "Tài khoản đã tạo", name: r.teacher.name, phone: r.teacher.phone, password: r.tempPassword });
       } else {
         // Roles are only sent when changed, so roles the form cannot show are not dropped.
         await apiPatch("/api/teachers", { ...body, id: teacher.id, note: v.note, status: v.status, ...(v.role !== initialRole ? { roles } : {}) });
+        if (admin && payLoaded && payFilled(pay)) await savePay({ teacherId: teacher.id }, pay);
         onSaved(`Đã lưu ${v.name.trim()}.`);
       }
     }, "Không lưu được nhân sự.");
@@ -167,6 +189,7 @@ function TeacherDialog({ teacher, onClose, onSaved }: { teacher: Teacher | null;
         )}
         {teacher && <Field label="Ghi chú" full><input value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></Field>}
       </div>
+      {admin && !teacher?.roles?.includes("admin") && (payLoaded ? <PayFields value={pay} onChange={setPay} /> : <p className={noticeClass}>Đang tải thông tin lương…</p>)}
       {!teacher && <p className={noticeClass}>Hệ thống tạo mật khẩu tạm 6 số và hiện cho bạn sau khi tạo.</p>}
       {self && <p className={noticeClass}>Bạn không thể tự đổi vai trò hay khóa tài khoản của mình.</p>}
     </Dialog>
