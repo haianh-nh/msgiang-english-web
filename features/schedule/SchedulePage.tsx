@@ -10,6 +10,7 @@ import type { TeacherLike } from "@/features/overview/derive";
 import { buildRoster } from "./attendance";
 import { AttendanceDialog } from "./AttendanceDialog";
 import { SessionManageDialog } from "./SessionManageDialog";
+import { SubstituteDialog } from "./SubstituteDialog";
 import { TutoringLauncher } from "@/features/makeup/TutoringLauncher";
 import { canManage } from "@/lib/client/roles";
 import { attendanceSummary, buildWeekSessions, sessionStatus, weekDays, weekStartOf, type ScheduleData, type StatusKey, type WeekClass, type WeekSession } from "./week";
@@ -42,6 +43,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const [now, setNow] = useState(() => fixedNow ?? Date.now());
   const [flash, setFlash] = useState("");
   const [tutoring, setTutoring] = useState(false);
+  const [subKey, setSubKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (fixedNow !== undefined) return;
@@ -86,13 +88,14 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
     const st = statusOf(x);
     const sum = x.cancelled ? null : summaryOf(x);
     const oneOnOne = isOneOnOne(x.className);
-    const substitute = x.kind === "class_makeup" && !!x.teacherId && x.teacherId !== classes.find((c) => c.id === x.classId)?.teacherId;
+    const substitute = !!x.covered?.teacher || (x.kind === "class_makeup" && !!x.teacherId && x.teacherId !== classes.find((c) => c.id === x.classId)?.teacherId);
     const incoming = incomingMakeups(x);
     const body = (
       <>
         <span className={s.cardTime}>{x.start}–{x.end}</span>
         <span className={s.cardClass}>{x.className}</span>
         {x.teacher && <span className={s.cardMeta}>{x.teacher}{substitute ? " (dạy thay)" : ""}</span>}
+        {x.covered?.ta && <span className={s.cardMeta}>TA {x.ta} (dạy thay)</span>}
         <span className={s.cardFoot}>
           {x.kind === "tutoring" && <span className={s.kind} data-kind="tutoring">Học kèm</span>}
           {x.kind === "class_makeup" && <span className={s.kind} data-kind="class_makeup">Dạy bù</span>}
@@ -192,6 +195,10 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
         </p>
       )}
 
+      {subKey && sessions.find((x) => x.key === subKey) && (
+        <SubstituteDialog session={sessions.find((x) => x.key === subKey)!} staff={teachers as any}
+          onClose={() => setSubKey(null)} onDone={(m) => { setSubKey(null); setFlash(m); scheduleQ.mutate(); }} />
+      )}
       {tutoring && (
         <TutoringLauncher today={today} onClose={() => setTutoring(false)}
           onDone={(m) => { setTutoring(false); setFlash(m); scheduleQ.mutate(); classesQ.mutate(); }} />
@@ -208,6 +215,7 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
           capacity={CAPACITY}
           onClose={() => setOpenKey(null)}
           onCancelSession={isManager && open.kind === "regular" ? () => { setOpenKey(null); setManage({ key: open.key, mode: "cancel" }); } : undefined}
+          onSubstitute={isManager ? () => { setOpenKey(null); setSubKey(open.key); } : undefined}
           onSaved={() => {
             setOpenKey(null);
             setFlash(`Đã lưu điểm danh ${open.className} (${open.start}–${open.end}).`);

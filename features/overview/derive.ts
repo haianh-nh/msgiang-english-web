@@ -8,6 +8,7 @@ type ScheduleState = {
   classCancellations?: Record<string, unknown>;
   classMakeupSessions?: { id: string; classId: string; className?: string; teacherId?: string | null; date: string; start: string; end: string; sessionKind?: string; reason?: string }[];
   attendanceSessions?: Record<string, { saved?: boolean } | undefined>;
+  substitutions?: Record<string, { teacher?: { id: string; name: string }; ta?: { id: string; name: string } } | undefined>;
 } | null | undefined;
 
 export type TodayRow = {
@@ -40,12 +41,20 @@ export function todaySessions(args: { classes: ClassLike[]; teachers: TeacherLik
   const attendance = schedule?.attendanceSessions || {};
   const rows: TodayRow[] = [];
 
-  for (const c of classesInScope(classes, teachers, user)) {
+  // Dạy thay: a teacher sees today's lessons they cover and not the ones someone covers for them.
+  const manage = canManage(user);
+  const mine = new Set(myTeacherIds(user, teachers));
+  const subs = schedule?.substitutions || {};
+  const effective = (key: string, teacherId?: string | null, taId?: string | null) =>
+    [subs[key]?.teacher?.id ?? teacherId, subs[key]?.ta?.id ?? taId].some((id) => id && mine.has(String(id)));
+
+  for (const c of classes) {
     if (!classRunsOn(c, today)) continue;
     for (const slot of parseClassSessions(timeOn(c, today))) {
       if (slot.day !== day) continue;
       const key = sessionKey(c.id, today, slot.day, slot.start, slot.end);
       if (cancelled[key]) continue;
+      if (!manage && !effective(key, c.teacherId, c.taId)) continue;
       rows.push({ key, classId: c.id, className: c.name, start: slot.start, end: slot.end, kind: "regular", attendanceSaved: !!attendance["att_" + key]?.saved });
     }
   }

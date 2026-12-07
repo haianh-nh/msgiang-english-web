@@ -399,6 +399,16 @@ async function attendancePermissionForUser(user: any, classId: string, body: any
   const assignedIds = new Set([String(cls.teacher_id || ""), String(cls.assistant_teacher_id || "")].filter(Boolean));
   if (teacherIds.some((id) => assignedIds.has(id))) return { allowed: true };
 
+  // Dạy thay: the person covering this lesson may take its attendance.
+  const { data: sub, error: subErr } = await supabase
+    .from("official_session_substitutions")
+    .select("id")
+    .eq("session_key", String(body.sessionKey || ""))
+    .in("substitute_teacher_id", teacherIds)
+    .limit(1);
+  if (subErr) throw subErr;
+  if ((sub || []).length) return { allowed: true };
+
   // Also allow any linked teacher identity explicitly assigned to a class makeup
   // session. This supports older databases that accidentally contain duplicate
   // teacher rows for the same account.

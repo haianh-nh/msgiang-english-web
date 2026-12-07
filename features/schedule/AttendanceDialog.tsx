@@ -25,6 +25,7 @@ type Props = {
   onSaved: () => void;
   /** Shown to Admin/Quản lí/Lễ tân for a regular lesson without saved attendance. */
   onCancelSession?: () => void;
+  onSubstitute?: () => void;
 };
 
 function initialDraft(record: AttendanceRecord | undefined): Record<string, DraftRow> {
@@ -35,7 +36,7 @@ function initialDraft(record: AttendanceRecord | undefined): Record<string, Draf
   return out;
 }
 
-export function AttendanceDialog({ session, roster, record, user, nowMs, capacity, onClose, onSaved, onCancelSession }: Props) {
+export function AttendanceDialog({ session, roster, record, user, nowMs, capacity, onClose, onSaved, onCancelSession, onSubstitute }: Props) {
   const [draft, setDraft] = useState<Record<string, DraftRow>>(() => initialDraft(record));
   const [forceEdit, setForceEdit] = useState(false);
   const [error, setError] = useState("");
@@ -139,6 +140,9 @@ export function AttendanceDialog({ session, roster, record, user, nowMs, capacit
 
         <footer className={s.dialogFoot}>
           <span className={s.summary}>{roster.length} học sinh · {absent} vắng</span>
+          {onSubstitute && (
+            <Button variant="ghost" type="button" onClick={onSubstitute} disabled={busy}>Giáo viên dạy thay</Button>
+          )}
           {onCancelSession && !record?.saved && (
             <Button variant="ghost" type="button" onClick={onCancelSession} disabled={busy}>Cho nghỉ buổi này</Button>
           )}

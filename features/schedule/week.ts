@@ -4,6 +4,7 @@ import { myTeacherIds, type TeacherLike } from "@/features/overview/derive";
 import { classRunsOn, dayKeyOfWeekday, parseClassSessions, sessionKey, timeOn, type ClassLike, type DayKey } from "./sessions";
 
 export type WeekClass = ClassLike & { teacher?: string; ta?: string; students?: { id: string; name?: string }[] };
+export type SubstitutionMap = Record<string, { teacher?: { id: string; name: string }; ta?: { id: string; name: string } } | undefined>;
 
 export type MakeupSessionRow = {
   id: string; classId: string; className?: string; teacherId?: string | null; teacher?: string;
@@ -18,6 +19,7 @@ export type ScheduleData = {
   makeupPlans?: MakeupPlan[];
   makeupStudents?: Record<string, { id: string; name: string; classId: string; className: string }>;
   classMakeupBySource?: Record<string, ClassMakeupSlot | undefined>;
+  substitutions?: SubstitutionMap;
 } | null | undefined;
 
 export type ClassMakeupSlot = { id: string; date: string; start: string; end: string; teacherId: string | null; reason: string };
@@ -41,6 +43,10 @@ export type WeekSession = {
   /** Makeup slot of a cancelled lesson, if one was scheduled. */
   makeup?: ClassMakeupSlot;
   teacherId?: string | null;
+  ta?: string;
+  taId?: string | null;
+  /** Dạy thay: which roles are covered by someone else, with the original names. */
+  covered?: { teacher?: string; ta?: string };
   studentCount: number;
   /** Students of a tutoring/makeup-only class that is not in /api/classes. */
   snapshotStudents?: { id: string; name?: string }[];
@@ -63,10 +69,25 @@ export function weekDays(weekStart: string) {
 
 export const dayLabel = (day: DayKey) => DAY_LABELS[["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(day)] || day;
 
-function inScope(classes: WeekClass[], teachers: TeacherLike[], user: SessionUser) {
-  if (canManage(user)) return classes;
-  const mine = new Set(myTeacherIds(user, teachers));
-  return classes.filter((c) => (c.teacherId && mine.has(c.teacherId)) || (c.taId && mine.has(c.taId)));
+/** Replace the teacher/TA of each lesson by its substitute, keeping the original names. */
+export function applySubstitutions<T extends { key: string; teacher?: string; teacherId?: string | null; ta?: string; taId?: string | null; covered?: { teacher?: string; ta?: string } }>(rows: T[], subs: SubstitutionMap | undefined): T[] {
+  if (!subs) return rows;
+  return rows.map((r) => {
+    const sub = subs[r.key];
+    if (!sub) return r;
+    const out = { ...r, covered: { ...(r.covered || {}) } };
+    if (sub.teacher) { out.covered!.teacher = r.teacher || "—"; out.teacher = sub.teacher.name; out.teacherId = sub.teacher.id; }
+    if (sub.ta) { out.covered!.ta = r.ta || "—"; out.ta = sub.ta.name; out.taId = sub.ta.id; }
+    return out;
+  });
+}
+
+/** Lessons a teacher/TA sees: their own (even when covered by someone else) and the ones they cover. */
+function mineOnly(rows: WeekSession[], originals: Map<string, { teacherId?: string | null; taId?: string | null }>, mine: Set<string>) {
+  return rows.filter((r) => {
+    const o = originals.get(r.key) || {};
+    return [r.teacherId, r.taId, o.teacherId, o.taId].some((id) => id && mine.has(String(id)));
+  });
 }
 
 export function buildWeekSessions(args: { classes: WeekClass[]; teachers: TeacherLike[]; schedule: ScheduleData; user: SessionUser; weekStart: string }): WeekSession[] {
@@ -75,7 +96,7 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
   const cancellations = schedule?.classCancellations || {};
   const rows: WeekSession[] = [];
 
-  for (const c of inScope(classes, teachers, user)) {
+  for (const c of classes) {
     for (const d of days) {
       if (!classRunsOn(c, d.date)) continue;
       // Each day follows the schedule version in force that day.
@@ -84,7 +105,7 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
         const key = sessionKey(c.id, d.date, slot.day, slot.start, slot.end);
         const cancel = cancellations[key];
         rows.push({
-          key, classId: c.id, className: c.name, teacher: c.teacher || "", teacherId: c.teacherId || null,
+          key, classId: c.id, className: c.name, teacher: c.teacher || "", teacherId: c.teacherId || null, ta: c.ta || "", taId: c.taId || null,
           date: d.date, day: slot.day, start: slot.start, end: slot.end, kind: "regular",
           cancelled: !!cancel, cancelReason: cancel ? cancel.reason || "Nghỉ buổi học" : undefined,
           makeup: cancel ? schedule?.classMakeupBySource?.[key] : undefined,
@@ -105,6 +126,7 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
       className: m.className || cls?.name || "Lớp học bù",
       teacher: m.teacher || cls?.teacher || "",
       teacherId: m.teacherId || cls?.teacherId || null,
+      ta: cls?.ta || "", taId: cls?.taId || null,
       date: m.date, day, start: m.start, end: m.end,
       kind: m.sessionKind === "tutoring" ? "tutoring" : "class_makeup",
       cancelled: false,
@@ -113,7 +135,10 @@ export function buildWeekSessions(args: { classes: WeekClass[]; teachers: Teache
     });
   }
 
-  return rows.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.className.localeCompare(b.className, "vi"));
+  const originals = new Map(rows.map((r) => [r.key, { teacherId: r.teacherId, taId: r.taId }]));
+  let out = applySubstitutions(rows, schedule?.substitutions);
+  if (!canManage(user)) out = mineOnly(out, originals, new Set(myTeacherIds(user, teachers)));
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start) || a.className.localeCompare(b.className, "vi"));
 }
 
 export const vnTime = (date: string, hm: string) => Date.parse(`${date}T${hm}:00+07:00`);

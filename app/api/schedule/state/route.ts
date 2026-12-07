@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { substitutionsInRange, type SubstitutionMap } from "@/lib/server/substitutions";
 import { canManage, hasRole, requireUser } from "@/lib/auth";
 import { teacherIdentitiesForUser } from "@/lib/classes";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -457,6 +458,32 @@ export async function GET(req: NextRequest) {
 
   const transformStarted = performance.now();
   const data = rpc.data && typeof rpc.data === "object" ? rpc.data : {};
+  // Dạy thay: everyone sees substitutions; a substitute also needs the attendance and
+  // makeup plans of the lessons they cover in another teacher's class.
+  let substitutions: SubstitutionMap = {};
+  try {
+    substitutions = await substitutionsInRange(start, end);
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "Không tải được dạy thay" }, { status: 500 });
+  }
+  if (!manage) {
+    const mine = new Set((await teacherIdentitiesForUser(user)).map((t: any) => String(t.id || t)));
+    const covered = Object.entries(substitutions)
+      .filter(([, v]) => (v.teacher && mine.has(v.teacher.id)) || (v.ta && mine.has(v.ta.id)))
+      .map(([k]) => k);
+    if (covered.length) {
+      const all = await scheduleWeekRpc(supabase, `${inflightKey}|subs`, {
+        p_start: start, p_end: end, p_user_id: user?.id || null, p_user_phone: user?.phone || null, p_can_manage: true,
+      }).promise;
+      if (!all.error && all.data) {
+        const coveredSet = new Set(covered);
+        data.attendanceSessions = { ...(data.attendanceSessions || {}) };
+        for (const k of covered) if (all.data.attendanceSessions?.["att_" + k]) data.attendanceSessions["att_" + k] = all.data.attendanceSessions["att_" + k];
+        const known = new Set((data.makeupPlans || []).map((p: any) => p.id));
+        data.makeupPlans = [...(data.makeupPlans || []), ...(all.data.makeupPlans || []).filter((p: any) => coveredSet.has(p.targetSessionKey) && !known.has(p.id))];
+      }
+    }
+  }
   const [makeupStudents, classMakeupBySource] = await Promise.all([
     makeupStudentsFor(supabase, data.makeupPlans || []),
     classMakeupBySourceFor(supabase, data.classCancellations || {}),
@@ -477,6 +504,7 @@ export async function GET(req: NextRequest) {
     meta: data.meta || {},
     makeupStudents,
     classMakeupBySource,
+    substitutions,
   };
   const transformFinished = performance.now();
 

@@ -231,7 +231,7 @@ export async function fetchClassesV48(user?: any) {
     const activeClassFilter = "status.is.null,status.eq.active";
     const assignmentFilter = `teacher_id.in.(${teacherIds.join(",")}),assistant_teacher_id.in.(${teacherIds.join(",")})`;
 
-    const [mainRes, makeupRowsRes] = await Promise.all([
+    const [mainRes, makeupRowsRes, subRowsRes] = await Promise.all([
       supabase
         .from("official_classes")
         .select(CLASS_SELECT_V48)
@@ -243,16 +243,22 @@ export async function fetchClassesV48(user?: any) {
         .from("official_class_makeup_sessions")
         .select("class_id")
         .in("teacher_id", teacherIds)
-        .neq("status", "cancelled")
+        .neq("status", "cancelled"),
+      // Classes where this person covers a lesson (dạy thay).
+      supabase
+        .from("official_session_substitutions")
+        .select("class_id")
+        .in("substitute_teacher_id", teacherIds),
     ]);
 
     if (mainRes.error) throw mainRes.error;
     if (makeupRowsRes.error) throw makeupRowsRes.error;
+    if (subRowsRes.error) throw subRowsRes.error;
 
     const mainClasses = mainRes.data || [];
     const ownedIds = new Set(mainClasses.map((c:any)=>String(c.id)));
     const makeupClassIds = Array.from(
-      new Set((makeupRowsRes.data || []).map((r:any)=>String(r.class_id || "")).filter(Boolean))
+      new Set([...(makeupRowsRes.data || []), ...(subRowsRes.data || [])].map((r:any)=>String(r.class_id || "")).filter(Boolean))
     ).filter(id=>!ownedIds.has(id));
 
     let makeupClasses: any[] = [];
