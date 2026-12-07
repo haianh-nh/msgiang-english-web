@@ -79,3 +79,18 @@ alter table public.official_session_substitutions enable row level security;
 alter table public.official_reimbursements enable row level security;
 alter table public.official_payroll_adjustments enable row level security;
 alter table public.official_payrolls enable row level security;
+-- first_saved_at is set once, on the first save, and never moves (covers the RPC and the fallback path).
+create or replace function public.official_keep_first_saved_at() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and old.first_saved_at is not null then
+    new.first_saved_at := old.first_saved_at;
+    new.first_saved_by := old.first_saved_by;
+  elsif new.saved and new.first_saved_at is null then
+    new.first_saved_at := now();
+    new.first_saved_by := new.updated_by;
+  end if;
+  return new;
+end $$;
+drop trigger if exists official_attendance_first_saved on public.official_attendance_sessions;
+create trigger official_attendance_first_saved before insert or update on public.official_attendance_sessions
+for each row execute function public.official_keep_first_saved_at();

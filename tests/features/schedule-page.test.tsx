@@ -187,9 +187,13 @@ describe("SchedulePage", () => {
       const reason = within(box).getByLabelText("Lý do cho nghỉ");
       await u.clear(reason);
       await u.type(reason, "Mất điện");
+      // Who is absent must be chosen: it decides whether fixed-salary staff lose the hours.
+      await u.click(within(box).getByRole("button", { name: "Cho nghỉ lớp" }));
+      expect(within(box).getByRole("alert").textContent).toMatch(/Giáo viên nghỉ hay Trung tâm nghỉ/);
+      await u.click(within(box).getByLabelText(/Trung tâm nghỉ/));
       await u.click(within(box).getByRole("button", { name: "Cho nghỉ lớp" }));
       const call = calls.find((c) => c.url === "/api/schedule/cancellations")!;
-      expect(JSON.parse(String(call.init!.body))).toMatchObject({ sessionKey: KEY, classId: "c1", date: "2026-11-30", day: "Mon", start: "17:30", end: "19:00", reason: "Mất điện" });
+      expect(JSON.parse(String(call.init!.body))).toMatchObject({ sessionKey: KEY, classId: "c1", date: "2026-11-30", day: "Mon", start: "17:30", end: "19:00", reason: "Mất điện", absenceType: "center" });
       expect(await screen.findByRole("status")).toBeTruthy();
     });
 

@@ -28,6 +28,7 @@ type Props = {
 
 export function SessionManageDialog({ session, mode, teachers, user, onClose, onDone }: Props) {
   const [reason, setReason] = useState("Trung tâm cho nghỉ lớp");
+  const [absenceType, setAbsenceType] = useState<"" | "teacher" | "center">("");
   const [editingMakeup, setEditingMakeup] = useState(false);
   const [confirm, setConfirm] = useState<"" | "reopen" | "dropMakeup">("");
   const [error, setError] = useState("");
@@ -80,8 +81,10 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
   }
 
   const base = { sessionKey: session.key, classId: session.classId, date: session.date, day: session.day, start: session.start, end: session.end };
-  const cancelSession = () =>
-    run(() => apiPost("/api/schedule/cancellations", { ...base, reason: reason.trim() || "Trung tâm cho nghỉ lớp" }), `Đã cho nghỉ ${session.className} (${sessionLabel(session)}).`);
+  const cancelSession = () => {
+    if (!absenceType) { setError("Chọn ai nghỉ: Giáo viên nghỉ hay Trung tâm nghỉ."); return; }
+    run(() => apiPost("/api/schedule/cancellations", { ...base, reason: reason.trim() || "Trung tâm cho nghỉ lớp", absenceType }), `Đã cho nghỉ ${session.className} (${sessionLabel(session)}).`);
+  };
   const reopen = () =>
     run(() => apiDelete(`/api/schedule/cancellations?sessionKey=${encodeURIComponent(session.key)}`), `Đã mở lại buổi ${session.className}.`);
   const dropMakeup = () =>
@@ -115,6 +118,11 @@ export function SessionManageDialog({ session, mode, teachers, user, onClose, on
         <div className={s.manageBody}>
           {mode === "cancel" ? (
             <>
+              <fieldset className={s.field} style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend>Ai nghỉ?</legend>
+                <label><input type="radio" name="absenceType" checked={absenceType === "teacher"} onChange={() => setAbsenceType("teacher")} /> Giáo viên nghỉ <small>(lương cứng bị trừ tiền giờ)</small></label>
+                <label><input type="radio" name="absenceType" checked={absenceType === "center"} onChange={() => setAbsenceType("center")} /> Trung tâm nghỉ (lễ, thời tiết…)</label>
+              </fieldset>
               <label className={s.field}>
                 Lý do cho nghỉ
                 <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />

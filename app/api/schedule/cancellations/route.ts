@@ -69,6 +69,8 @@ export async function POST(req: NextRequest) {
       start_time: body.start,
       end_time: body.end,
       reason,
+      // Payroll: "teacher" = the teacher was absent (fixed-salary staff lose the hours), "center" = holiday/centre decision.
+      absence_type: body.absenceType === "teacher" ? "teacher" : "center",
       created_by: user.id,
     })
     .select("*")
