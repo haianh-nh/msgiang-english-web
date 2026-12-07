@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export const metadata: Metadata = {
   title: "Ms.Giang English Center",
   description: "Quản lý lớp học, lịch dạy, học bù, học phí và đánh giá học sinh",
-  icons: { icon: "/v15/favicon.png" },
+  icons: { icon: "/brand/favicon.png" },
 };
 
 export const viewport: Viewport = {

@@ -13,7 +13,7 @@ export default async function ChangePasswordPage() {
   return (
     <main className={s.page}>
       <div className={s.hero}>
-        <img src="/v15/assets/logo-msgiang.webp" width={640} height={307} alt="Ms.Giang English" />
+        <img src="/brand/logo-msgiang.webp" width={640} height={307} alt="Ms.Giang English" />
         <h1>Xin chào, {user.name}</h1>
         <p>Để bảo mật tài khoản, hãy đặt mật khẩu mới trước khi tiếp tục.</p>
       </div>

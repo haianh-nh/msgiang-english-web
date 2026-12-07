@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <main className={s.page}>
       <div className={s.hero}>
-        <img src="/v15/assets/logo-msgiang.webp" width={640} height={307} alt="Ms.Giang English" />
+        <img src="/brand/logo-msgiang.webp" width={640} height={307} alt="Ms.Giang English" />
         <h1>Quản lý trung tâm tiếng Anh mượt hơn, rõ hơn.</h1>
         <p>Lớp học, lịch dạy, điểm danh, học bù, học phí, đánh giá và thư viện tài liệu của Ms.Giang English Center.</p>
       </div>

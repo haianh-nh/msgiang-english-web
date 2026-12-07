@@ -53,7 +53,8 @@ export async function POST(req: NextRequest) {
   if (response) return response;
   if (!canManage(user)) return NextResponse.json({ error: "Không có quyền import" }, { status: 403 });
 
-  const form = await req.formData();
+  const form = await req.formData().catch(() => null);
+  if (!form) return NextResponse.json({ error: "File không hợp lệ" }, { status: 400 });
   const file = form.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "Thiếu file import" }, { status: 400 });
 
@@ -78,9 +79,11 @@ export async function POST(req: NextRequest) {
       let classId = classMap.get(className);
       if (!classId) {
         const teacher = await ensureTeacherByName(teacherName || "Chưa phân công");
-        const { data: existing } = await supabase.from("official_classes").select("id").eq("name", className).maybeSingle();
+        const { data: existing } = await supabase.from("official_classes").select("id,status").eq("name", className).neq("status", "ended").maybeSingle();
         if (existing?.id) {
+          // An existing class keeps its schedule: a template row used to overwrite it.
           classId = existing.id;
+          classMap.set(className, classId!);
         } else {
           const { data: klass, error: ce } = await supabase.from("official_classes").insert({
             name: className,
@@ -92,9 +95,9 @@ export async function POST(req: NextRequest) {
           if (ce) throw ce;
           classId = klass.id;
           classCount++;
+          classMap.set(className, classId!);
+          await upsertSchedule(classId!, row);
         }
-        classMap.set(className, classId!);
-        await upsertSchedule(classId!, row);
       }
 
       if (studentName) {
@@ -109,6 +112,7 @@ export async function POST(req: NextRequest) {
           const { error: se } = await supabase.from("official_students").insert({
             class_id: classId,
             name: studentName,
+            enrollment_start_date: new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10),
             parent_phone: parentPhone || null,
             note: note || null,
             status: "active",

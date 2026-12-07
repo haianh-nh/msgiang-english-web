@@ -10,6 +10,7 @@ import { canManage } from "@/lib/client/roles";
 import { useSession } from "@/lib/client/session";
 import { matches } from "@/features/makeup/derive";
 import { ClassFormDialog } from "./ClassFormDialog";
+import { ImportDialog } from "./ImportDialog";
 import { groupByGrade, isEnded, isTutoringClass, scheduleLabel, type ClassRow, type Teacher } from "./derive";
 import s from "./classes.module.css";
 
@@ -20,6 +21,7 @@ export function ClassesPage({ today }: { today: string }) {
   const [query, setQuery] = useState("");
   const [showEnded, setShowEnded] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
   const q = useSWR<{ classes: ClassRow[]; teachers: Teacher[] }>("/api/classes", swrFetcher as any);
 
   const all = (q.data?.classes || []).filter((c) => !isTutoringClass(c));
@@ -49,7 +51,7 @@ export function ClassesPage({ today }: { today: string }) {
         </div>
         {manager && (
           <div className={s.headActions}>
-            <a className={s.linkBtn} href="/index-v15.html">Import từ Excel (giao diện cũ)</a>
+            <Button variant="ghost" type="button" onClick={() => setImporting(true)}>Nhập từ Excel</Button>
             <Button type="button" onClick={() => setCreating(true)}>+ Tạo lớp</Button>
           </div>
         )}
@@ -94,6 +96,9 @@ export function ClassesPage({ today }: { today: string }) {
         <ClassFormDialog mode="create" teachers={q.data?.teachers || []} today={today}
           onClose={() => setCreating(false)}
           onDone={(_m, id) => { setCreating(false); q.mutate(); if (id) router.push(`/lop-hoc/${id}`); }} />
+      )}
+      {importing && (
+        <ImportDialog onClose={() => { setImporting(false); q.mutate(); }} />
       )}
     </div>
   );

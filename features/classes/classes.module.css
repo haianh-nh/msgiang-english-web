@@ -71,3 +71,4 @@ ul.studentList { list-style: none; padding-left: 0; }
   .studentList li { flex-direction: column; align-items: stretch; }
   .rowActions { justify-content: flex-start; }
 }
+.importErrors { margin: 8px 0 0; padding-left: 18px; max-height: 240px; overflow: auto; color: #be123c; font-size: 13px; }

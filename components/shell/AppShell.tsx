@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className={s.app}>
       <aside className={s.sidebar}>
         <Link href="/" className={s.logo}>
-          <img src="/v15/assets/logo-msgiang.webp" width={640} height={307} alt="Ms.Giang English" />
+          <img src="/brand/logo-msgiang.webp" width={640} height={307} alt="Ms.Giang English" />
         </Link>
         <div className={s.roleChip}>{roleLabel(user)}</div>
         <nav aria-label="Menu chính" className={s.nav}>

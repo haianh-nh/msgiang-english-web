@@ -40,3 +40,6 @@ export const apiDelete = <T = unknown>(path: string, body?: unknown) =>
   request<T>(path, body === undefined ? { method: "DELETE" } : { method: "DELETE", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
 export const apiPatch = <T = unknown>(path: string, body: unknown) =>
   request<T>(path, { method: "PATCH", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+
+/** Multipart upload (FormData); same error handling as the JSON helpers. */
+export const apiUpload = <T = unknown>(path: string, form: FormData) => request<T>(path, { method: "POST", body: form });

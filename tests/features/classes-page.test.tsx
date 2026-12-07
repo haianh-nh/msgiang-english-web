@@ -165,3 +165,20 @@ describe("ClassDetailPage", () => {
     expect(screen.getByRole("button", { name: "Lịch sử" })).toBeTruthy();
   });
 });
+
+describe("ImportDialog", () => {
+  it("uploads the file as multipart and shows the summary", async () => {
+    const { ImportDialog } = await import("@/features/classes/ImportDialog");
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ rows: 3, classCount: 1, studentCount: 2, skipped: 0, errors: [{ row: 4, error: "x" }] })));
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<ImportDialog onClose={() => {}} />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File(["a,b"], "lop.csv", { type: "text/csv" }));
+    await userEvent.click(screen.getByRole("button", { name: "Nhập" }));
+    expect(await screen.findByText(/thêm 1 lớp mới, 2 học sinh mới/)).toBeTruthy();
+    expect(screen.getByText("Dòng 4: x")).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/import/classes");
+    expect(init.body).toBeInstanceOf(FormData);
+  });
+});
