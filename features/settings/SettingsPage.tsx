@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import { asciiUpper, VN_BANKS } from "@/lib/vietqr";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
 import { Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { ChangePasswordForm } from "@/features/auth/ChangePasswordForm";
@@ -11,7 +12,7 @@ import { useSession } from "@/lib/client/session";
 import { useAction } from "@/lib/client/use-action";
 import s from "@/features/teachers/teachers.module.css";
 
-type Settings = { center_name: string; tuition_per_session?: number; session_capacity: number; late_attendance_penalty?: number; late_penalty_from?: string };
+type Settings = { tuition_bank_bin?: string; tuition_bank_account?: string; tuition_bank_holder?: string; center_name: string; tuition_per_session?: number; session_capacity: number; late_attendance_penalty?: number; late_penalty_from?: string };
 
 export function SettingsPage() {
   const { user } = useSession();
@@ -27,6 +28,7 @@ export function SettingsPage() {
       </header>
       {flash && <p className={s.flash} role="status">{flash}</p>}
       {admin && <CenterSettings onSaved={setFlash} />}
+      {admin && <BankSettings onSaved={setFlash} />}
       <section className={s.section} aria-labelledby="pw">
         <h2 id="pw">Đổi mật khẩu</h2>
         <ChangePasswordForm needCurrent onDone={() => setFlash("Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.")} />
@@ -85,6 +87,48 @@ function CenterSettings({ onSaved }: { onSaved: (msg: string) => void }) {
       {changed("tuition_per_session") && <p className={noticeClass}>Đơn giá mới áp dụng ngay cho mọi tháng chưa gửi tin và chưa nộp, kể cả tiền nợ cũ của những tháng đó. Tháng đã gửi tin hoặc đã nộp giữ số cũ.</p>}
       {act.error && <p className={s.error} role="alert">{act.error}</p>}
       <div className={s.row}><Button type="button" onClick={save} disabled={act.busy}>{act.busy ? "Đang lưu…" : "Lưu cài đặt"}</Button></div>
+    </section>
+  );
+}
+
+/** Account that receives tuition; the VietQR codes on tuition messages are made from it. */
+function BankSettings({ onSaved }: { onSaved: (msg: string) => void }) {
+  const q = useSWR<{ settings: Settings }>("/api/settings", swrFetcher as any);
+  const act = useAction();
+  const [draft, setDraft] = useState<Record<"tuition_bank_bin" | "tuition_bank_account" | "tuition_bank_holder", string> | null>(null);
+  if (!q.data) return null;
+  const cur = q.data.settings;
+  const v = draft ?? { tuition_bank_bin: cur.tuition_bank_bin || "", tuition_bank_account: cur.tuition_bank_account || "", tuition_bank_holder: cur.tuition_bank_holder || "" };
+  const keys = (["tuition_bank_bin", "tuition_bank_account", "tuition_bank_holder"] as const).filter((k) => v[k].trim() !== String(cur[k] ?? ""));
+
+  async function save() {
+    if (!VN_BANKS.some((b) => b.bin === v.tuition_bank_bin)) return act.setError("Chọn ngân hàng.");
+    if (!/^\d{4,19}$/.test(v.tuition_bank_account)) return act.setError("Số tài khoản chỉ gồm 4–19 chữ số.");
+    if (!/^[A-Z][A-Z ]{1,49}$/.test(v.tuition_bank_holder.trim())) return act.setError("Nhập tên chủ tài khoản như trên thẻ ngân hàng.");
+    if (!keys.length) return act.setError("Chưa có thay đổi.");
+    const ok = await act.run(async () => {
+      for (const key of keys) await apiPost("/api/settings", { key, value: v[key].trim() });
+    }, "Không lưu được tài khoản.");
+    await q.mutate();
+    if (ok) { setDraft(null); onSaved("Đã lưu tài khoản nhận học phí."); }
+  }
+
+  return (
+    <section className={s.section} aria-labelledby="bank">
+      <h2 id="bank">Tài khoản nhận học phí</h2>
+      <div className={formGridClass}>
+        <Field label="Ngân hàng nhận học phí">
+          <select value={v.tuition_bank_bin} onChange={(e) => setDraft({ ...v, tuition_bank_bin: e.target.value })}>
+            <option value="">Chọn ngân hàng…</option>
+            {VN_BANKS.map((b) => <option key={b.bin} value={b.bin}>{b.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Số tài khoản"><input value={v.tuition_bank_account} inputMode="numeric" onChange={(e) => setDraft({ ...v, tuition_bank_account: e.target.value.replace(/\D/g, "") })} /></Field>
+        <Field label="Chủ tài khoản" full><input value={v.tuition_bank_holder} placeholder="NGUYEN VAN A" onChange={(e) => setDraft({ ...v, tuition_bank_holder: asciiUpper(e.target.value) + (/\s$/.test(e.target.value) ? " " : "") })} /></Field>
+      </div>
+      <p className={noticeClass}>Mã QR chuyển khoản trên tin học phí được tạo từ tài khoản này, kèm sẵn số tiền và nội dung của từng học sinh. Đổi tài khoản thì mã của các tin gửi sau sẽ đổi theo.</p>
+      {act.error && <p className={s.error} role="alert">{act.error}</p>}
+      <div className={s.row}><Button type="button" onClick={save} disabled={act.busy}>{act.busy ? "Đang lưu…" : "Lưu tài khoản"}</Button></div>
     </section>
   );
 }

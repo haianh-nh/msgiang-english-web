@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSettings, setSetting } from "@/lib/settings";
 import { requireAdmin, requireUser, sanitizeSettingsForUser } from "@/lib/auth";
+import { VN_BANKS } from "@/lib/vietqr";
 
 export async function GET() {
   const { user, response } = await requireUser();
@@ -28,6 +29,16 @@ export async function POST(req: NextRequest) {
   }
   if (key === "late_penalty_from" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return NextResponse.json({ error: "Ngày bắt đầu phạt không hợp lệ" }, { status: 400 });
+  }
+
+  if (key === "tuition_bank_bin" && !VN_BANKS.some((b) => b.bin === value)) {
+    return NextResponse.json({ error: "Chọn ngân hàng trong danh sách" }, { status: 400 });
+  }
+  if (key === "tuition_bank_account" && !/^\d{4,19}$/.test(value)) {
+    return NextResponse.json({ error: "Số tài khoản chỉ gồm 4–19 chữ số" }, { status: 400 });
+  }
+  if (key === "tuition_bank_holder" && !/^[A-Z][A-Z ]{1,49}$/.test(value)) {
+    return NextResponse.json({ error: "Tên chủ tài khoản viết hoa, không dấu, như trên thẻ ngân hàng" }, { status: 400 });
   }
 
   try {

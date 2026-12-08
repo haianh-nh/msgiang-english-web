@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { Button } from "@/components/ui";
 import { Dialog, Field, dangerClass, formGridClass, noticeClass } from "@/components/ui/Dialog";
-import { apiPatch, apiPost } from "@/lib/client/api";
+import { apiPatch, apiPost, swrFetcher } from "@/lib/client/api";
+import { copyImage } from "@/lib/client/copy-image";
+import { drawTuitionQr } from "@/lib/client/qr-card";
+import { transferNote, VN_BANKS, vietqrPayload } from "@/lib/vietqr";
 import { useAction } from "@/lib/client/use-action";
-import { adjustmentText, arrearsText, messageText, money, monthLabel, TOTAL_LABEL, type BillingRow } from "./derive";
+import { adjustmentText, arrearsText, messageText, money, monthLabel, TOTAL_LABEL, type BillingRow, type PayeeAccount } from "./derive";
 import s from "./tuition.module.css";
 
 async function copy(text: string) {
@@ -21,13 +25,18 @@ async function copy(text: string) {
 }
 
 export function MessageDialog({ row, monthKey, onClose, onChanged, onPay }: { row: BillingRow; monthKey: string; onClose: () => void; onChanged: (m: string) => void; onPay: () => void }) {
-  const text = messageText(row, monthKey);
+  const settings = useSWR<{ settings: Record<string, any> }>("/api/settings", swrFetcher as any).data?.settings;
+  const bin = String(settings?.tuition_bank_bin || "");
+  const bank: (PayeeAccount & { bin: string }) | undefined = settings?.tuition_bank_account
+    ? { bin, bankName: VN_BANKS.find((b) => b.bin === bin)?.name || "", account: String(settings.tuition_bank_account), holder: String(settings.tuition_bank_holder || "") }
+    : undefined;
+  const text = messageText(row, monthKey, bank);
   const [copied, setCopied] = useState(false);
   const act = useAction();
   const mark = (action: "sent", msg: string) =>
     act.run(() => apiPost("/api/tuition/status", { studentId: row.studentId, monthKey, action })).then((ok) => ok && onChanged(msg));
   return (
-    <Dialog title="Học phí gửi phụ huynh" subtitle={`${row.studentName} · ${row.className} · ${monthLabel(monthKey)}`} onClose={onClose} busy={act.busy} error={act.error}
+    <Dialog title="Học phí gửi phụ huynh" subtitle={`${row.studentName} · ${row.className} · ${monthLabel(monthKey)}`} onClose={onClose} busy={act.busy} error={act.error} size="lg"
       footer={<>
         <Button variant="ghost" type="button" onClick={async () => { try { await copy(text); setCopied(true); } catch { act.setError("Không copy được, hãy chọn chữ và copy thủ công."); } }}>
           {copied ? "Đã copy ✓" : "Copy nội dung"}
@@ -35,13 +44,61 @@ export function MessageDialog({ row, monthKey, onClose, onChanged, onPay }: { ro
         {!row.sent && <Button variant="ghost" type="button" disabled={act.busy} onClick={() => mark("sent", `Đã đánh dấu đã gửi học phí cho ${row.studentName}.`)}>Đánh dấu đã gửi</Button>}
         {!row.paid && row.amount > 0 && <Button type="button" disabled={act.busy} onClick={onPay}>Đã nộp</Button>}
       </>}>
-      <pre className={s.message}>
-        {text.split("\n").map((line, i) => (
-          <span key={i} className={line.startsWith(TOTAL_LABEL) ? s.messageTotal : undefined}>{line}{"\n"}</span>
-        ))}
-      </pre>
-      <p className={s.muted}>Copy nội dung rồi gửi qua Zalo/Messenger. “Đánh dấu đã gửi” chỉ ghi lại trạng thái, không tự gửi tin.</p>
+      <div className={s.messageWrap}>
+        <pre className={s.message}>
+          {text.split("\n").map((line, i) => (
+            <span key={i} className={line.startsWith(TOTAL_LABEL) ? s.messageTotal : undefined}>{line}{"\n"}</span>
+          ))}
+        </pre>
+        {settings && <TuitionQr row={row} monthKey={monthKey} bank={bank} centerName={String(settings.center_name || "Ms.Giang English")} />}
+      </div>
+      <p className={s.muted}>Copy nội dung và chép ảnh QR rồi gửi qua Zalo/Messenger. “Đánh dấu đã gửi” chỉ ghi lại trạng thái, không tự gửi tin.</p>
     </Dialog>
+  );
+}
+
+/** VietQR for the parent: bank, amount and transfer note already filled in. Made in the browser, free. */
+function TuitionQr({ row, monthKey, bank, centerName }: { row: BillingRow; monthKey: string; bank?: PayeeAccount & { bin: string }; centerName: string }) {
+  const [withDebt, setWithDebt] = useState(false);
+  const [img, setImg] = useState("");
+  const [status, setStatus] = useState("");
+  // Only old debt left: the QR is for that debt.
+  const amount = row.currentAmount > 0 ? row.currentAmount + (withDebt ? row.previousDebt : 0) : row.previousDebt;
+  const note = transferNote(row.studentName, monthKey);
+  const ready = !!bank?.bankName && amount > 0;
+  useEffect(() => {
+    if (!ready || !bank) return;
+    let live = true;
+    setImg("");
+    drawTuitionQr({
+      payload: vietqrPayload({ bin: bank.bin, account: bank.account, amount, note }), amount, note,
+      bankName: bank.bankName, account: bank.account, holder: bank.holder,
+      studentName: row.studentName, monthText: monthLabel(monthKey).replace(/^Tháng/, "tháng"), centerName,
+    }).then((u) => live && setImg(u)).catch(() => live && setStatus("Không tạo được mã QR."));
+    return () => { live = false; };
+  }, [ready, bank?.bin, bank?.account, bank?.holder, bank?.bankName, amount, note, row.studentName, monthKey, centerName]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!bank?.bankName) return <aside className={s.qrBox}><p className={s.muted}>Chưa có tài khoản nhận học phí. Admin nhập ở Cài đặt để có mã QR.</p></aside>;
+  if (row.currentAmount + row.previousDebt <= 0) return <aside className={s.qrBox}><p className={s.muted}>Tháng này không cần đóng nên không có mã QR.</p></aside>;
+  const fileName = `QR hoc phi ${note.replace(/^HP /, "")}.png`;
+  return (
+    <aside className={s.qrBox}>
+      {img ? <img src={img} alt={`Mã QR chuyển khoản ${money(amount)} cho ${row.studentName}`} className={s.qrImg} /> : <div className={s.qrImg} aria-busy="true" />}
+      {row.previousDebt > 0 && row.currentAmount > 0 && (
+        <label className={s.checkLine}>
+          <input type="checkbox" checked={withDebt} onChange={(e) => setWithDebt(e.target.checked)} />
+          <span>Gồm cả công nợ cũ ({money(row.previousDebt)})</span>
+        </label>
+      )}
+      <div className={s.qrActions}>
+        <Button type="button" variant="ghost" disabled={!img} onClick={async () => {
+          const r = await copyImage(img);
+          setStatus(r === "ok" ? "Đã chép ảnh QR, dán vào Zalo bằng Ctrl+V." : "Trình duyệt không cho chép ảnh, hãy bấm Tải ảnh QR.");
+        }}>Chép ảnh QR</Button>
+        {img ? <a className="btnLink" href={img} download={fileName}><Button type="button" variant="ghost">Tải ảnh QR</Button></a> : null}
+      </div>
+      {status && <p className={s.muted} role="status">{status}</p>}
+    </aside>
   );
 }
 

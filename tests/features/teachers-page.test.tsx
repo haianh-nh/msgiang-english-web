@@ -27,7 +27,7 @@ function mockApi() {
     if (url === "/api/teachers" && method === "GET") return json({ teachers });
     if (url === "/api/classes") return json({ classes });
     if (url.endsWith("/reset-password")) return json({ tempPassword: "482913", phone: "0911", name: "Cô Lan" });
-    if (url === "/api/settings" && method === "GET") return json({ settings: { center_name: "Ms.Giang", tuition_per_session: 70000, session_capacity: 15 } });
+    if (url === "/api/settings" && method === "GET") return json({ settings: { center_name: "Ms.Giang", tuition_per_session: 70000, session_capacity: 15, tuition_bank_bin: "970407", tuition_bank_account: "4246388338", tuition_bank_holder: "CAO HUONG GIANG" } });
     return json({ ok: true });
   }));
   return calls;
@@ -97,5 +97,23 @@ describe("SettingsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Lưu cài đặt" }));
     await screen.findByText("Đã lưu cài đặt trung tâm.");
     expect(calls.filter((c) => c.url === "/api/settings" && c.method === "POST").map((c) => c.body)).toEqual([{ key: "tuition_per_session", value: "80000" }]);
+  });
+
+  it("admin changes the account that receives tuition; the holder is typed in capitals without accents", async () => {
+    asUser("admin");
+    const calls = mockApi();
+    wrap(<SettingsPage />);
+    const bank = await screen.findByLabelText("Ngân hàng nhận học phí") as HTMLSelectElement;
+    expect(bank.value).toBe("970407");
+    await userEvent.selectOptions(bank, "970436");
+    const holder = screen.getByLabelText("Chủ tài khoản");
+    await userEvent.clear(holder);
+    await userEvent.type(holder, "Nguyễn Văn An");
+    expect((holder as HTMLInputElement).value).toBe("NGUYEN VAN AN");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu tài khoản" }));
+    await screen.findByText("Đã lưu tài khoản nhận học phí.");
+    expect(calls.filter((c) => c.url === "/api/settings" && c.method === "POST").map((c) => c.body)).toEqual([
+      { key: "tuition_bank_bin", value: "970436" }, { key: "tuition_bank_holder", value: "NGUYEN VAN AN" },
+    ]);
   });
 });

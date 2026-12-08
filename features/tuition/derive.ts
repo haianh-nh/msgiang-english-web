@@ -1,3 +1,4 @@
+import { transferNote } from "@/lib/vietqr";
 // Tuition screen rules, ported from public/v15/modules/tuition.js and app.js
 // (baseBillingRows, filteredBillingRows, groupBillingRowsByClass, tuitionMessageText).
 import { matches } from "@/features/makeup/derive";
@@ -89,6 +90,10 @@ Ngân hàng Techcombank Hà Thành
 STK: 4246388338
 CTK: CAO HUONG GIANG`;
 
+/** The account from Settings, used for the message and the VietQR code. */
+export type PayeeAccount = { bankName: string; account: string; holder: string };
+const paymentInfo = (b?: PayeeAccount) => (b ? `Thông tin chuyển khoản:\nNgân hàng ${b.bankName}\nSTK: ${b.account}\nCTK: ${b.holder}` : PAYMENT_INFO);
+
 /**
  * Plain Vietnamese capitals. The old message used "mathematical bold" letters with separate
  * combining accents, which many phones and Zalo draw with misplaced accents or boxes.
@@ -96,7 +101,7 @@ CTK: CAO HUONG GIANG`;
 export const TOTAL_LABEL = "TỔNG CẦN ĐÓNG";
 
 /** Message sent to parents; same wording as the old app. */
-export function messageText(r: BillingRow, monthKey: string) {
+export function messageText(r: BillingRow, monthKey: string, bank?: PayeeAccount) {
   const lines: string[] = [];
   if (r.tuitionAmount > 0) lines.push(`- Học phí tháng: ${money(r.tuitionAmount)}`);
   const adj = (r.adjustmentItems || []).filter((x) => Number(x.amount || 0) > 0)
@@ -117,7 +122,8 @@ ${details}${TOTAL_LABEL}: ${money(r.currentAmount)}
 ${debt}
 Phụ huynh vui lòng kiểm tra và thanh toán đúng hạn. Xin cảm ơn!
 
-${PAYMENT_INFO}
+${paymentInfo(bank)}
+Nội dung chuyển khoản: ${transferNote(r.studentName, monthKey)}
 
 Ms.Giang English`;
 }

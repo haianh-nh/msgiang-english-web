@@ -50,4 +50,11 @@ describe("tuition derive", () => {
     expect(messageText(rows[1], "2026-12")).toContain("- Tiền học liệu: 120.000đ (Sách)");
     expect(money(1234567.6)).toBe("1.234.568đ");
   });
+  it("message names the account from Settings and the same transfer note as the QR", () => {
+    const text = messageText(rows[0], "2026-12", { bankName: "Vietcombank", account: "0123456789", holder: "NGUYEN VAN A" });
+    expect(text).toContain("Ngân hàng Vietcombank\nSTK: 0123456789\nCTK: NGUYEN VAN A");
+    expect(text).toContain("Nội dung chuyển khoản: HP T12 AN");
+    // Without Settings it keeps the center's current account.
+    expect(messageText(rows[0], "2026-12")).toContain("STK: 4246388338");
+  });
 });

@@ -47,6 +47,9 @@ export function sanitizeSettingsForUser(settings: any, user: any) {
     tuition_per_session: _hiddenTuition,
     unitPrice: _hiddenUnitPrice,
     tuitionFilter: _hiddenTuitionFilter,
+    tuition_bank_bin: _hiddenBankBin,
+    tuition_bank_account: _hiddenBankAccount,
+    tuition_bank_holder: _hiddenBankHolder,
     ...safeSettings
   } = settings;
   return safeSettings;
