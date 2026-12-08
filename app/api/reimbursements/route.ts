@@ -45,7 +45,10 @@ export async function GET(req: NextRequest) {
   const { data, error } = await sb.from("official_reimbursements").select(select).eq("teacher_id", teacherId).order("created_at", { ascending: false }).limit(200);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const month = params?.get("month") || "";
-  const items = await shape(data || [], await earliestOpenMonth(teacherId));
+  const { data: closedRows } = await sb.from("official_payrolls").select("month").eq("teacher_id", teacherId);
+  const closed = new Set((closedRows || []).map((p: any) => String(p.month)));
+  // `locked`: approved into a month already closed, so it can no longer be deleted.
+  const items = (await shape(data || [], await earliestOpenMonth(teacherId))).map((i) => ({ ...i, locked: i.status === "approved" && closed.has(i.payrollMonth) }));
   return NextResponse.json({ ok: true, items: month ? items.filter((i) => i.month === month) : items });
 }
 

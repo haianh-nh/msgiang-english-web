@@ -15,6 +15,8 @@ export type Reimbursement = {
   status: "pending" | "approved" | "rejected"; rejectReason: string; payrollMonth: string; receiptUrl: string; createdAt: string;
   /** Payroll month it belongs to (pending: where approval would put it). */
   month?: string;
+  /** Approved into a closed month: can no longer be deleted. */
+  locked?: boolean;
 };
 const STATUS: Record<Reimbursement["status"], string> = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };
 
@@ -40,7 +42,7 @@ export function ReimbursementPanel({ month, onChanged }: { admin?: boolean; mont
         <ul className={s.reqs}>
           {items.map((r) => (
             <RequestItem key={r.id} r={r} onView={() => setViewing(r)}>
-              {r.status !== "approved" && <Button size="sm" variant="ghost" type="button" onClick={() => setRemoving(r)} aria-label={`Xóa yêu cầu ${r.purpose}`}>Xóa</Button>}
+              {!r.locked && <Button size="sm" variant="ghost" type="button" onClick={() => setRemoving(r)} aria-label={`Xóa yêu cầu ${r.purpose}`}>Xóa</Button>}
             </RequestItem>
           ))}
         </ul>
@@ -184,6 +186,7 @@ function DeleteRequestDialog({ item, onClose, onDone }: { item: Reimbursement; o
     <Dialog title="Xóa yêu cầu ứng tiền?" size="sm" onClose={onClose} busy={act.busy} error={act.error}
       footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Không xóa</Button><Button className={dangerClass} type="button" onClick={go} disabled={act.busy}>{act.busy ? "Đang xóa…" : "Xóa yêu cầu"}</Button></>}>
       <p style={{ margin: 0 }}>Yêu cầu <b>{vnd(item.amount)}</b> cho “{item.purpose}” sẽ bị xóa hẳn{item.receiptUrl ? ", cả ảnh hóa đơn" : ""}. Không khôi phục được.</p>
+      {item.status === "approved" && item.payrollMonth && <p className={noticeClass}>Khoản này đã được duyệt. Xóa đi thì lương tháng {monthText(item.payrollMonth)} sẽ bớt {vnd(item.amount)}.</p>}
     </Dialog>
   );
 }

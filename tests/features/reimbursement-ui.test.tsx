@@ -56,9 +56,9 @@ describe("ReimbursementPanel", () => {
     expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ amount: 50000, receiptPath: "" });
   });
 
-  it("staff delete a pending or rejected request after confirming; approved ones have no delete", async () => {
+  it("staff delete a request after confirming, approved ones too; one in a closed month has no delete", async () => {
     const calls: any[] = [];
-    const items = [item, { ...item, id: "r2", purpose: "Bút", status: "rejected" }, { ...item, id: "r3", purpose: "Kéo", status: "approved" }];
+    const items = [item, { ...item, id: "r2", purpose: "Bút", status: "rejected" }, { ...item, id: "r3", purpose: "Kéo", status: "approved", payrollMonth: "2026-11" }, { ...item, id: "r4", purpose: "Băng dính", status: "approved", payrollMonth: "2026-10", locked: true }];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method || "GET" });
       if (url === "/api/reimbursements" && (init?.method || "GET") === "GET") return new Response(JSON.stringify({ items }));
@@ -68,7 +68,10 @@ describe("ReimbursementPanel", () => {
     wrap(<ReimbursementPanel onChanged={onChanged} />);
     expect(await screen.findByRole("button", { name: "Xóa yêu cầu Giấy in" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Xóa yêu cầu Bút" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Xóa yêu cầu Kéo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xóa yêu cầu Băng dính" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Xóa yêu cầu Kéo" }));
+    expect(screen.getByText("Khoản này đã được duyệt. Xóa đi thì lương tháng 11/2026 sẽ bớt 230.000đ.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Không xóa" }));
     await userEvent.click(screen.getByRole("button", { name: "Xóa yêu cầu Giấy in" }));
     await userEvent.click(screen.getByRole("button", { name: "Không xóa" }));
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);

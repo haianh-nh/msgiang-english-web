@@ -88,6 +88,18 @@ describe("reimbursements", () => {
     expect(await ids("2026-12")).toEqual(["b"]);
   });
 
+  it("an approved request in a closed month is marked locked", async () => {
+    user = { id: "u1", roles: ["teacher"] };
+    answer = (c) => c.table === "official_teachers" ? { data: { id: "t1" } }
+      : c.table === "official_payrolls" ? { data: [{ month: "2026-11" }] }
+      : c.table === "official_reimbursements" ? { data: [
+        { id: "a", teacher_id: "t1", status: "approved", payroll_month: "2026-11", created_at: "2026-12-01T01:00:00Z", amount: 1, purpose: "x" },
+        { id: "b", teacher_id: "t1", status: "approved", payroll_month: "2026-12", created_at: "2026-12-02T01:00:00Z", amount: 1, purpose: "y" },
+      ] } : { data: null };
+    const items = (await (await GET({ nextUrl: new URL("http://x/api/reimbursements") } as any)).json()).items;
+    expect(items.map((i: any) => [i.id, i.locked])).toEqual([["a", true], ["b", false]]);
+  });
+
   it("the receipt photo is optional", async () => {
     user = { id: "u1", roles: ["teacher"] };
     world([]);
@@ -95,16 +107,24 @@ describe("reimbursements", () => {
     expect(res.status).toBe(200);
     expect(fake.calls.find((c) => c.op === "insert")!.payload).toMatchObject({ receipt_path: null });
   });
-  it("staff delete only their own request, pending or rejected — not one already approved", async () => {
+  it("staff delete their own request in any status, except one in a payroll month already closed", async () => {
     user = { id: "u1", roles: ["teacher"] };
     const del = () => DELETE(new Request("http://x") as any, ctx);
     answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t2", status: "pending" } });
     expect((await del()).status).toBe(404);
-    answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t1", status: "approved" } });
-    expect((await del()).status).toBe(409);
-    for (const status of ["pending", "rejected"]) {
+    fake = fakeSupabase((c) => answer(c));
+    answer = (c) => c.table === "official_teachers" ? { data: { id: "t1" } }
+      : c.table === "official_payrolls" ? { data: { month: "2026-11" } }
+      : { data: { teacher_id: "t1", status: "approved", payroll_month: "2026-11" } };
+    const closed = await del();
+    expect(closed.status).toBe(409);
+    expect((await closed.json()).error).toMatch(/đã chốt/);
+    expect(fake.calls.some((c) => c.op === "delete")).toBe(false);
+    for (const status of ["pending", "rejected", "approved"]) {
       fake = fakeSupabase((c) => answer(c));
-      answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t1", status, receipt_path: "receipts/t1/1.jpg" } });
+      answer = (c) => c.table === "official_teachers" ? { data: { id: "t1" } }
+        : c.table === "official_payrolls" ? { data: null }
+        : { data: { teacher_id: "t1", status, payroll_month: status === "approved" ? "2026-11" : null, receipt_path: "receipts/t1/1.jpg" } };
       expect((await del()).status).toBe(200);
       expect(fake.calls.some((c) => c.op === "delete")).toBe(true);
     }
