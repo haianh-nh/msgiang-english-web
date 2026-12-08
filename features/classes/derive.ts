@@ -3,7 +3,7 @@
 import { addDaysYmd, weekdayOf } from "@/lib/client/vn-time";
 import { parseClassSessions, type DayKey, type Slot } from "@/features/schedule/sessions";
 
-export type Student = { id: string; name: string; contact?: string; contactInfo?: string; parentName?: string; parentPhone?: string; note?: string; enrollmentStartDate?: string; tuitionRegularStartMonth?: string };
+export type Student = { id: string; name: string; contact?: string; contactInfo?: string; parentName?: string; parentPhone?: string; note?: string; studyNote?: string; enrollmentStartDate?: string; tuitionRegularStartMonth?: string };
 export type ClassRow = {
   id: string; name: string; teacher?: string; teacherId?: string | null; ta?: string; taId?: string | null;
   time?: string; scheduleVersions?: { from: string; time: string }[]; status?: string; startDate?: string; endDate?: string; grade?: string; note?: string; oneOnOne?: boolean; students?: Student[];

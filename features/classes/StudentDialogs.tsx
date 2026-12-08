@@ -213,13 +213,14 @@ export function DeleteStudentDialog({ cls, student, onClose, onDone }: { cls: Cl
 export function EditStudentDialog({ student, onClose, onDone }: { student: Student; onClose: () => void; onDone: (m: string) => void }) {
   const [f, setF] = useState({
     name: student.name || "", parentName: student.parentName || "", parentPhone: student.parentPhone || "",
-    contact: student.contactInfo || "", note: student.note || "",
+    contact: student.contactInfo || "", note: student.note || "", studyNote: student.studyNote || "",
   });
   const act = useAction();
   async function submit() {
     if (!f.name.trim()) return act.setError("Tên học sinh không được trống.");
     const ok = await act.run(() => apiPatch(`/api/students/${encodeURIComponent(student.id)}`, {
       name: f.name.trim(), parentName: f.parentName.trim(), parentPhone: f.parentPhone.trim(), contact: f.contact.trim(), note: f.note.trim(),
+      studyNote: f.studyNote.trim(),
     }), "Không lưu được thông tin học sinh.");
     if (ok) onDone(`Đã cập nhật thông tin ${f.name.trim()}.`);
   }
@@ -234,6 +235,7 @@ export function EditStudentDialog({ student, onClose, onDone }: { student: Stude
         <Field label="Phụ huynh / người liên hệ"><input value={f.parentName} onChange={(e) => setF({ ...f, parentName: e.target.value })} maxLength={120} /></Field>
         <Field label="Số điện thoại"><input type="tel" inputMode="tel" value={f.parentPhone} onChange={(e) => setF({ ...f, parentPhone: e.target.value })} maxLength={20} /></Field>
         <Field label="Liên hệ khác"><input value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} maxLength={200} /></Field>
+        <Field label="Tình trạng học (giáo viên thấy ở điểm danh, đánh giá)" full><input value={f.studyNote} onChange={(e) => setF({ ...f, studyNote: e.target.value })} maxLength={80} placeholder="VD: Học tốt, yếu phần đọc" /></Field>
         <Field label="Ghi chú" full><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={500} /></Field>
         <button type="submit" hidden aria-hidden />
       </form>

@@ -10,7 +10,7 @@ export const PUBLIC_USER_SELECT = "id,name,phone,email,roles,status,must_change_
 
 export const TEACHER_BASE_SELECT = "id,user_id,name,phone,email,status,note,created_at,updated_at" as const;
 
-export const STUDENT_CLIENT_SELECT = "id,class_id,name,parent_name,parent_phone,contact,note,status,enrollment_start_date,tuition_regular_start_month,created_at,updated_at" as const;
+export const STUDENT_CLIENT_SELECT = "id,class_id,name,parent_name,parent_phone,contact,note,study_note,status,enrollment_start_date,tuition_regular_start_month,created_at,updated_at" as const;
 
 export const EVALUATION_CLIENT_SELECT = "id,student_id,class_id,month_key,scores,status,comment,strengths,improvements,suggestion,updated_at,published_at,created_by,updated_by" as const;
 
@@ -38,6 +38,7 @@ export const CLASS_WITH_RELATIONS_SELECT = `
     parent_phone,
     contact,
     note,
+    study_note,
     status,
     enrollment_start_date,
     tuition_regular_start_month,

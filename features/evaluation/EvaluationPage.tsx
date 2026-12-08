@@ -11,6 +11,8 @@ import { scheduleLabel, type ClassRow } from "@/features/classes/derive";
 import { monthLabel } from "@/features/tuition/derive";
 import { average, blankEvaluation, canPublish, classesForMonth, classStats, fullScores, SKILLS, TEXT_FIELDS, type Evaluation, type SkillKey } from "./derive";
 import { copyImage, drawEvaluationImage } from "./image";
+import { StudyNoteEditor, saveStudyNote } from "@/features/classes/StudyNoteEditor";
+import { STUDY_NOTE_MAX } from "@/lib/study-note";
 import s from "./evaluation.module.css";
 
 const addMonth = (m: string, n: number) => {
@@ -19,7 +21,7 @@ const addMonth = (m: string, n: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
-type Target = { studentId: string; studentName: string; cls: ClassRow };
+type Target = { studentId: string; studentName: string; cls: ClassRow; studyNote?: string };
 
 export function EvaluationPage({ today }: { today: string }) {
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -37,14 +39,15 @@ export function EvaluationPage({ today }: { today: string }) {
   const current = openClass ?? classes[0]?.id ?? null;
   const searching = q.trim().length > 0;
 
-  const row = (cls: ClassRow, st: { id: string; name: string }) => {
+  const row = (cls: ClassRow, st: { id: string; name: string; studyNote?: string }) => {
     const ev = byStudent.get(st.id);
-    const target = { studentId: st.id, studentName: st.name, cls };
+    const target = { studentId: st.id, studentName: st.name, cls, studyNote: st.studyNote || "" };
     return (
       <li key={st.id} className={s.row} aria-label={st.name}>
         <div className={s.who}>
           <b>{st.name}</b>
           {searching && <small>{cls.name}</small>}
+          <StudyNoteEditor studentId={st.id} studentName={st.name} value={st.studyNote} onSaved={() => classesQ.mutate()} />
         </div>
         <span className={s.score} data-level={ev ? (average(ev.scores) >= 4 ? "high" : average(ev.scores) >= 3 ? "mid" : "low") : undefined}>
           {ev ? `${average(ev.scores).toFixed(1)}/5` : "Chưa đánh giá"}
@@ -106,7 +109,7 @@ export function EvaluationPage({ today }: { today: string }) {
       {editing && (
         <EvaluationDialog key={editing.studentId + month} target={editing} month={month} existing={byStudent.get(editing.studentId)}
           onClose={() => setEditing(null)}
-          onSaved={(msg) => { setEditing(null); setFlash(msg); evalQ.mutate(); }} />
+          onSaved={(msg) => { setEditing(null); setFlash(msg); evalQ.mutate(); classesQ.mutate(); }} />
       )}
       {imageOf && byStudent.get(imageOf.studentId) && (
         <ImageDialog target={imageOf} month={month} ev={byStudent.get(imageOf.studentId)!} onClose={() => setImageOf(null)} />
@@ -118,6 +121,7 @@ export function EvaluationPage({ today }: { today: string }) {
 function EvaluationDialog({ target, month, existing, onClose, onSaved }: { target: Target; month: string; existing?: Evaluation; onClose: () => void; onSaved: (m: string) => void }) {
   const start = existing ? { ...existing, scores: fullScores(existing.scores) } : blankEvaluation(target.studentId, month, target.cls.id);
   const [ev, setEv] = useState<Evaluation>(start);
+  const [note, setNote] = useState(target.studyNote || "");
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const act = useAction();
@@ -129,10 +133,14 @@ function EvaluationDialog({ target, month, existing, onClose, onSaved }: { targe
 
   async function save(status: "draft" | "published") {
     if (status === "published" && !canPublish(ev)) return act.setError("Viết nhận xét tổng quan trước khi gửi phụ huynh.");
-    const ok = await act.run(() => apiPost("/api/evaluations", {
-      studentId: target.studentId, monthKey: month, status, scores,
-      comment: ev.comment.trim(), strengths: ev.strengths.trim(), improvements: ev.improvements.trim(), suggestion: ev.suggestion.trim(),
-    }), "Không lưu được đánh giá.");
+    const ok = await act.run(async () => {
+      // Tình trạng học is the teacher's own note: saved on the student, never part of the evaluation.
+      if (note.trim() !== (target.studyNote || "").trim()) await saveStudyNote(target.studentId, note);
+      await apiPost("/api/evaluations", {
+        studentId: target.studentId, monthKey: month, status, scores,
+        comment: ev.comment.trim(), strengths: ev.strengths.trim(), improvements: ev.improvements.trim(), suggestion: ev.suggestion.trim(),
+      });
+    }, "Không lưu được đánh giá.");
     if (ok) onSaved(status === "published" ? `Đã đánh dấu gửi đánh giá của ${target.studentName}.` : `Đã lưu nháp đánh giá của ${target.studentName}.`);
   }
 
@@ -170,6 +178,9 @@ function EvaluationDialog({ target, month, existing, onClose, onSaved }: { targe
           <p className={s.hint}>1: cần hỗ trợ thêm · 5: rất tốt</p>
         </div>
         <div className={s.texts}>
+          <Field label="Tình trạng học (chỉ giáo viên xem, không in vào ảnh)">
+            <input value={note} maxLength={STUDY_NOTE_MAX} placeholder="VD: Học tốt, yếu phần đọc" onChange={(e) => { setNote(e.target.value); setDirty(true); }} />
+          </Field>
           {TEXT_FIELDS.map(([k, label]) => (
             <Field key={k} label={k === "comment" ? `${label} (bắt buộc khi gửi)` : label}>
               <textarea rows={3} maxLength={1200} value={ev[k]} onChange={(e) => setText(k, e.target.value)} />

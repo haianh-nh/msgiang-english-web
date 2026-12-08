@@ -38,8 +38,8 @@ ul.studentList { list-style: none; padding-left: 0; }
 .studentList li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .studentList li:first-child { border-top: 0; }
 .studentList li::marker { color: var(--muted); font-size: 13px; }
-.studentMain { display: grid; gap: 2px; min-width: 0; }
-.studentMain span { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.studentMain { display: grid; gap: 3px; min-width: 0; justify-items: start; }
+.studentMain > span:not([class]) { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .rowActions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .tag { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .tag[data-tone="green"] { background: var(--green-soft); color: var(--green); }

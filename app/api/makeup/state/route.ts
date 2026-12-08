@@ -15,11 +15,11 @@ async function studentsFor(supabase: any, payload: any) {
     ...(payload?.absenceRecords || []).map((a: any) => String(a?.studentId || "")),
     ...(payload?.makeupPlans || []).map((p: any) => String(p?.studentId || "")),
   ].filter(Boolean)));
-  const out: Record<string, { id: string; name: string; classId: string }> = {};
+  const out: Record<string, { id: string; name: string; classId: string; studyNote: string }> = {};
   for (let i = 0; i < ids.length; i += 300) {
-    const { data, error } = await supabase.from("official_students").select("id,name,class_id").in("id", ids.slice(i, i + 300));
+    const { data, error } = await supabase.from("official_students").select("id,name,class_id,study_note").in("id", ids.slice(i, i + 300));
     if (error) throw error;
-    for (const st of data || []) out[String(st.id)] = { id: String(st.id), name: st.name || "", classId: String(st.class_id || "") };
+    for (const st of data || []) out[String(st.id)] = { id: String(st.id), name: st.name || "", classId: String(st.class_id || ""), studyNote: st.study_note || "" };
   }
   return out;
 }

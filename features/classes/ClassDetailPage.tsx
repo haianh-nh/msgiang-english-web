@@ -15,6 +15,8 @@ import { ClassFormDialog } from "./ClassFormDialog";
 import { DeleteClassDialog, EndClassDialog } from "./ClassActionDialogs";
 import { AddStudentDialog, DeleteStudentDialog, EditStudentDialog, HistoryDialog, TransferDialog } from "./StudentDialogs";
 import { isEnded, scheduleLabel, type ClassRow, type Student, type Teacher } from "./derive";
+import { StudyNote } from "@/components/ui/StudyNote";
+import { StudyNoteEditor } from "./StudyNoteEditor";
 import s from "./classes.module.css";
 
 type Open =
@@ -43,6 +45,7 @@ export function ClassDetailPage({ id, today }: { id: string; today: string }) {
   const fromOf = (sid: string, cid: string) => upcoming.data?.makeupStudents?.[sid]?.className || q.data?.classes.find((c) => c.id === cid)?.name || "";
 
   const done = (message: string) => { setOpen(null); setFlash(message); q.mutate(); upcoming.mutate(); };
+  const onStudyNote = (name: string, text: string) => { setFlash(text ? `Đã lưu tình trạng học của ${name}.` : `Đã xóa tình trạng học của ${name}.`); q.mutate(); };
 
   if (q.error) return <ErrorState message={"Không tải được lớp: " + (q.error as Error).message} onRetry={() => q.mutate()} />;
   if (!q.data) return <Skeleton lines={8} />;
@@ -103,6 +106,7 @@ export function ClassDetailPage({ id, today }: { id: string; today: string }) {
                   <b>{st.name}</b>
                   <span>{[st.parentName, st.parentPhone, st.contactInfo].filter(Boolean).join(" · ") || "Chưa có liên hệ"}</span>
                   {st.note && <span className={s.muted}>{st.note}</span>}
+                  {locked ? <StudyNote text={st.studyNote} /> : <StudyNoteEditor studentId={st.id} studentName={st.name} value={st.studyNote} onSaved={(t) => onStudyNote(st.name, t)} />}
                 </div>
                 {manager && (
                   <div className={s.rowActions}>

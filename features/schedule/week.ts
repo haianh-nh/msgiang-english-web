@@ -3,7 +3,7 @@ import { addDaysYmd, weekdayOf } from "@/lib/client/vn-time";
 import { myTeacherIds, type TeacherLike } from "@/features/overview/derive";
 import { classRunsOn, dayKeyOfWeekday, parseClassSessions, sessionKey, timeOn, type ClassLike, type DayKey } from "./sessions";
 
-export type WeekClass = ClassLike & { teacher?: string; ta?: string; students?: { id: string; name?: string }[] };
+export type WeekClass = ClassLike & { teacher?: string; ta?: string; students?: { id: string; name?: string; studyNote?: string }[] };
 export type SubstitutionMap = Record<string, { teacher?: { id: string; name: string }; ta?: { id: string; name: string } } | undefined>;
 
 export type MakeupSessionRow = {
@@ -17,7 +17,7 @@ export type ScheduleData = {
   classMakeupSessions?: MakeupSessionRow[];
   attendanceSessions?: Record<string, AttendanceRecord | undefined>;
   makeupPlans?: MakeupPlan[];
-  makeupStudents?: Record<string, { id: string; name: string; classId: string; className: string }>;
+  makeupStudents?: Record<string, { id: string; name: string; classId: string; className: string; studyNote?: string }>;
   classMakeupBySource?: Record<string, ClassMakeupSlot | undefined>;
   substitutions?: SubstitutionMap;
 } | null | undefined;

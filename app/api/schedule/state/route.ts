@@ -53,6 +53,7 @@ function mapStudent(s: any) {
     parentName: s.parent_name || "",
     parentPhone: s.parent_phone || "",
     note: s.note || "",
+    studyNote: s.study_note || "",
   };
 }
 
@@ -97,9 +98,9 @@ function buildClassSnapshots(classes: any[] = [], teachers: any[] = [], students
 // roster cannot name a makeup student who comes from another class.
 async function makeupStudentsFor(supabase: ReturnType<typeof supabaseAdmin>, plans: any[]) {
   const ids = Array.from(new Set((plans || []).map((p: any) => String(p?.studentId || p?.student_id || "")).filter(Boolean)));
-  const out: Record<string, { id: string; name: string; classId: string; className: string }> = {};
+  const out: Record<string, { id: string; name: string; classId: string; className: string; studyNote: string }> = {};
   if (!ids.length) return out;
-  const { data: students, error } = await supabase.from("official_students").select("id,name,class_id").in("id", ids);
+  const { data: students, error } = await supabase.from("official_students").select("id,name,class_id,study_note").in("id", ids);
   if (error || !students?.length) return out;
   const classIds = Array.from(new Set(students.map((s: any) => String(s.class_id || "")).filter(Boolean)));
   const { data: classes } = classIds.length
@@ -107,7 +108,7 @@ async function makeupStudentsFor(supabase: ReturnType<typeof supabaseAdmin>, pla
     : { data: [] as any[] };
   const className = new Map((classes || []).map((c: any) => [String(c.id), String(c.name || "")]));
   for (const st of students as any[]) {
-    out[String(st.id)] = { id: String(st.id), name: st.name || "", classId: String(st.class_id || ""), className: className.get(String(st.class_id || "")) || "" };
+    out[String(st.id)] = { id: String(st.id), name: st.name || "", classId: String(st.class_id || ""), className: className.get(String(st.class_id || "")) || "", studyNote: st.study_note || "" };
   }
   return out;
 }
@@ -247,7 +248,7 @@ async function legacyGET(req: NextRequest) {
       ? supabase.from("official_teachers").select("id,name").in("id", teacherIds)
       : Promise.resolve({ data: [], error: null } as any),
     visibleClassIds.length
-      ? supabase.from("official_students").select("id,class_id,name,parent_name,parent_phone,note").in("class_id", visibleClassIds)
+      ? supabase.from("official_students").select("id,class_id,name,parent_name,parent_phone,note,study_note").in("class_id", visibleClassIds)
       : Promise.resolve({ data: [], error: null } as any),
   ]);
 

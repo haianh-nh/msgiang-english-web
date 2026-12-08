@@ -15,7 +15,7 @@
 .groupStats { display: flex; flex-wrap: wrap; gap: 6px; }
 .list { list-style: none; margin: 0; padding: 0; }
 .row { display: grid; grid-template-columns: minmax(160px, 1fr) 120px 80px auto; align-items: center; gap: var(--space-3); padding: 10px var(--space-4); border-top: 1px solid var(--line-soft); }
-.who { display: grid; min-width: 0; }
+.who { display: grid; gap: 4px; min-width: 0; justify-items: start; }
 .who small { color: var(--muted); font-size: 12px; }
 .score { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
 .score[data-level="high"] { color: var(--green); }

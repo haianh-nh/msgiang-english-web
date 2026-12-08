@@ -1,0 +1,11 @@
+.line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.edit { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--red-dark); cursor: pointer; border-radius: 6px; }
+.edit:hover { background: var(--red-soft); }
+.edit:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+.form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; max-width: 420px; }
+.form input { flex: 1 1 180px; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid #f3c6d0; font: inherit; font-size: 14px; }
+.form input:focus { outline: 2px solid var(--red); outline-offset: 0; border-color: transparent; }
+.ok, .cancel { height: 34px; padding: 0 12px; border-radius: 9px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.ok { border: 0; background: var(--red); color: #fff; }
+.cancel { border: 1px solid #f3c6d0; background: #fff; color: var(--red-dark); }
+.form .error { flex-basis: 100%; color: #be123c; font-weight: 600; }

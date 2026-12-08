@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
 
   const { data: sourceStudents, error: studentsError } = await supabase
     .from("official_students")
-    .select("id,name,parent_name,parent_phone,contact,note,status")
+    .select("id,name,parent_name,parent_phone,contact,note,study_note,status")
     .eq("class_id", sourceClassId)
     .in("id", selectedStudentIds);
 
@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
     parent_phone: s.parent_phone || null,
     contact: s.contact || null,
     note: [s.note, `Chuyển từ ${sourceClass.name}`, `Mã học sinh cũ: ${s.id}`].filter(Boolean).join(" • "),
+    study_note: s.study_note || null,
     status: "active",
   }));
 

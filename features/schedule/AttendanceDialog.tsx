@@ -7,6 +7,7 @@ import type { SessionUser } from "@/lib/client/roles";
 import { attendanceWindow, buildSavePayload, canEditAttendance, canReopenAttendance, sessionLabel, type DraftRow, type RosterRow } from "./attendance";
 import type { AttendanceRecord, WeekSession } from "./week";
 import s from "./schedule.module.css";
+import { StudyNote } from "@/components/ui/StudyNote";
 
 const STATUSES = [
   ["present", "Có mặt"],
@@ -112,6 +113,7 @@ export function AttendanceDialog({ session, roster, record, user, nowMs, capacit
                 <div className={s.who}>
                   <b>{r.name}</b>
                   {r.type === "makeup" && <span className={s.makeupTag}>Học bù · {r.sourceClassName || "lớp khác"}</span>}
+                  <StudyNote text={r.studyNote} />
                 </div>
                 <div className={s.statusGroup} role="group" aria-label={`Trạng thái của ${r.name}`}>
                   {STATUSES.map(([value, label]) => (

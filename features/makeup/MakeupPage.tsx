@@ -11,6 +11,7 @@ import type { WeekClass } from "@/features/schedule/week";
 import { labelOfKey, matches, monthLabel, monthView, pendingRows, type MakeupState, type PendingRow, type PlanRow } from "./derive";
 import { PlaceDialog } from "./PlaceDialog";
 import { TutoringDialog } from "./TutoringDialog";
+import { StudyNote } from "@/components/ui/StudyNote";
 import s from "./makeup.module.css";
 
 type Teacher = TeacherLike & { status?: string };
@@ -130,6 +131,7 @@ export function MakeupPage({ today, nowMs: fixedNow }: { today: string; nowMs?: 
                     <input type="checkbox" aria-label={`Chọn ${r.studentName}`} checked={selected.has(r.absence.id)} onChange={() => toggle(r.absence.id)} />
                     <div className={s.rowMain}>
                       <b>{r.studentName}</b>
+                      <StudyNote text={r.studyNote} compact />
                       <span>{r.sourceClassName} · vắng {r.label}{r.absence.reason && r.absence.reason !== "Vắng" ? ` · ${r.absence.reason}` : ""}</span>
                     </div>
                     <Button variant="ghost" size="sm" type="button" onClick={() => setPlacing([r])}>Xếp</Button>
@@ -148,6 +150,7 @@ export function MakeupPage({ today, nowMs: fixedNow }: { today: string; nowMs?: 
                   <li key={r.plan.id} className={s.row}>
                     <div className={s.rowMain}>
                       <b>{r.studentName}</b>
+                      <StudyNote text={r.studyNote} compact />
                       <span>Học bù {r.targetClassName} · {labelOfKey(r.plan.targetSessionKey)}</span>
                       <span className={s.muted}>Vắng {r.sourceClassName} · {labelOfKey(r.plan.sourceSessionKey)}</span>
                     </div>
@@ -170,6 +173,7 @@ export function MakeupPage({ today, nowMs: fixedNow }: { today: string; nowMs?: 
                   <li key={r.plan.id} className={s.row}>
                     <div className={s.rowMain}>
                       <b>{r.studentName}</b>
+                      <StudyNote text={r.studyNote} compact />
                       <span>Đã học bù {r.targetClassName} · {labelOfKey(r.plan.targetSessionKey)}</span>
                       <span className={s.muted}>Vắng {r.sourceClassName} · {labelOfKey(r.plan.sourceSessionKey)}</span>
                     </div>

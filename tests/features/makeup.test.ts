@@ -42,6 +42,8 @@ describe("makeup derive", () => {
 
   it("pending across all months skips deleted months", () => {
     expect(pendingRows(st).map((r) => r.studentName)).toEqual(["Dũng", "An"]);
+    const noted = { ...st, students: { ...st.students, s1: { ...st.students!.s1!, studyNote: "Yếu phần nghe" } } };
+    expect(pendingRows(noted).map((r) => [r.studentName, r.studyNote || ""])).toEqual([["Dũng", ""], ["An", "Yếu phần nghe"]]);
     expect(pendingRows({ ...st, deletedMonths: ["2026-10"] }).map((r) => r.studentName)).toEqual(["An"]);
     expect(monthView({ ...st, deletedMonths: ["2026-11"] }, "2026-11").pending).toEqual([]);
   });

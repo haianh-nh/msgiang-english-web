@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser, canManage } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 
-const LIMITS = { name: 120, parent_name: 120, parent_phone: 20, contact: 200, note: 500 } as const;
+const LIMITS = { name: 120, parent_name: 120, parent_phone: 20, contact: 200, note: 500, study_note: 80 } as const;
 
 /** Edit a student's own details (name, parent, phone, other contact, note). */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -13,11 +13,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const update: Record<string, string | null> = {};
-  const map: [keyof typeof LIMITS, string][] = [["name", "name"], ["parent_name", "parentName"], ["parent_phone", "parentPhone"], ["contact", "contact"], ["note", "note"]];
+  const map: [keyof typeof LIMITS, string][] = [["name", "name"], ["parent_name", "parentName"], ["parent_phone", "parentPhone"], ["contact", "contact"], ["note", "note"], ["study_note", "studyNote"]];
   for (const [col, key] of map) {
     if (body[key] === undefined) continue;
     let v = String(body[key] ?? "").trim();
     if (col === "parent_phone") v = v.replace(/[^\d+]/g, "");
+    if (col === "study_note") v = v.replace(/\s+/g, " ");
     if (v.length > LIMITS[col]) return NextResponse.json({ error: "Thông tin quá dài" }, { status: 400 });
     update[col] = v || null;
   }
@@ -38,7 +39,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .from("official_students")
     .update({ ...update, updated_at: new Date().toISOString() })
     .eq("id", id)
-    .select("id,name,parent_name,parent_phone,contact,note")
+    .select("id,name,parent_name,parent_phone,contact,note,study_note")
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   await supabase.from("official_v48_state").delete().neq("user_id", "00000000-0000-0000-0000-000000000000");

@@ -18,7 +18,7 @@ export type MakeupState = {
   makeupPlans?: Plan[];
   supportClasses?: { id: string; name?: string; status?: string }[];
   attendanceSessions?: Record<string, { saved?: boolean; rows?: Record<string, AttRow> } | undefined>;
-  students?: Record<string, { id: string; name: string; classId: string } | undefined>;
+  students?: Record<string, { id: string; name: string; classId: string; studyNote?: string } | undefined>;
 };
 
 const DAYS: Record<string, string> = { Mon: "Thứ 2", Tue: "Thứ 3", Wed: "Thứ 4", Thu: "Thứ 5", Fri: "Thứ 6", Sat: "Thứ 7", Sun: "Chủ nhật" };
@@ -66,8 +66,8 @@ export function absenceStatus(absenceId: string, st: MakeupState): "completed" |
   return "pending";
 }
 
-export type PendingRow = { absence: Absence; studentName: string; sourceClassName: string; month: string; label: string };
-export type PlanRow = { plan: Plan; studentName: string; sourceClassName: string; targetClassName: string; month: string; targetMonth: string };
+export type PendingRow = { absence: Absence; studentName: string; studyNote?: string; sourceClassName: string; month: string; label: string };
+export type PlanRow = { plan: Plan; studentName: string; studyNote?: string; sourceClassName: string; targetClassName: string; month: string; targetMonth: string };
 
 function names(st: MakeupState) {
   const cls = new Map((st.supportClasses || []).map((c) => [c.id, c.name || ""]));
@@ -87,7 +87,7 @@ export function pendingRows(st: MakeupState, month = ""): PendingRow[] {
     // Students deleted from the system are hidden, as in the old app.
     .filter((a) => !!st.students?.[a.studentId])
     .map((a) => ({
-      absence: a, studentName: n.student(a.studentId), sourceClassName: n.cls(a.sourceClassId),
+      absence: a, studentName: n.student(a.studentId), studyNote: st.students?.[a.studentId]?.studyNote || "", sourceClassName: n.cls(a.sourceClassId),
       month: absenceMonth(a), label: labelOfKey(a.sourceSessionKey) || a.sourceSessionLabel || "",
     }))
     .sort((x, y) => String(x.absence.sourceSessionKey || "").split("|")[1]?.localeCompare(String(y.absence.sourceSessionKey || "").split("|")[1] || "") || x.sourceClassName.localeCompare(y.sourceClassName, "vi", { numeric: true }) || x.studentName.localeCompare(y.studentName, "vi"));
@@ -98,7 +98,7 @@ function planRows(st: MakeupState, month: string, keep: (p: Plan) => boolean): P
   return (st.makeupPlans || [])
     .filter((p) => !cancelledBySourceCorrection(p, st) && planMonth(p) === month && keep(p) && !!st.students?.[p.studentId])
     .map((p) => ({
-      plan: p, studentName: n.student(p.studentId), sourceClassName: n.cls(p.sourceClassId), targetClassName: n.cls(p.targetClassId),
+      plan: p, studentName: n.student(p.studentId), studyNote: st.students?.[p.studentId]?.studyNote || "", sourceClassName: n.cls(p.sourceClassId), targetClassName: n.cls(p.targetClassId),
       month: planMonth(p), targetMonth: monthOfKey(p.targetSessionKey),
     }));
 }

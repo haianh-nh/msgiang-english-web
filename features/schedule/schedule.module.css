@@ -87,7 +87,7 @@ button.card:hover { border-color: var(--line); box-shadow: var(--shadow); }
 .notice { margin: var(--space-3) var(--space-5) 0; padding: 10px 12px; border-radius: 12px; background: var(--amber-soft); color: var(--amber); font-weight: 700; font-size: 14px; }
 .roster { list-style: none; margin: 0; padding: var(--space-3) var(--space-5); overflow-y: auto; display: grid; gap: var(--space-2); }
 .rosterRow { display: grid; grid-template-columns: minmax(140px, 1fr) auto minmax(120px, 0.8fr); gap: var(--space-2) var(--space-3); align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
-.who { display: grid; min-width: 0; }
+.who { display: grid; gap: 4px; min-width: 0; justify-items: start; }
 .makeupTag { font-size: 12px; font-weight: 700; color: var(--blue); }
 .statusGroup { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .statusBtn { min-height: 40px; min-width: 64px; padding: 6px 10px; border: 0; background: #fff; font-weight: 700; cursor: pointer; }

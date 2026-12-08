@@ -66,6 +66,7 @@ export function toV48Class(c: any, options: { includeTuition?: boolean } = {}) {
       parentPhone: s.parent_phone || "",
       contactInfo: s.contact || "",
       note: s.note || "",
+      studyNote: s.study_note || "",
     };
     if (includeTuition) {
       student.enrollmentStartDate = s.enrollment_start_date || "";

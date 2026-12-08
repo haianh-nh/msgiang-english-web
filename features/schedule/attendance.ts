@@ -8,6 +8,8 @@ export type RosterRow = {
   type: "official" | "makeup";
   sourceClassName: string;
   planStatus?: string;
+  /** Tình trạng học: a short note for the teacher. */
+  studyNote?: string;
 };
 
 export type DraftRow = { status?: "present" | "late" | "absent"; note?: string };
@@ -45,6 +47,7 @@ export function buildRoster(s: WeekSession, classes: WeekClass[], schedule: Sche
   const officialStudents = cls?.students || s.snapshotStudents || [];
   const official: RosterRow[] = officialStudents.map((st) => ({
     rowKey: `official_${st.id}`, studentId: st.id, name: st.name || "Học sinh", type: "official", sourceClassName: cls?.name || s.className,
+    studyNote: (st as { studyNote?: string }).studyNote || "",
   }));
 
   const seen = new Set(official.map((r) => r.rowKey));
@@ -65,6 +68,7 @@ export function buildRoster(s: WeekSession, classes: WeekClass[], schedule: Sche
       rowKey, studentId: p.studentId, type: "makeup", planStatus: status,
       name: info?.name || fallbackStudent?.name || "Học sinh học bù",
       sourceClassName: info?.className || fallbackClass?.name || "",
+      studyNote: info?.studyNote || (fallbackStudent as { studyNote?: string } | undefined)?.studyNote || "",
     });
   }
   return [...official, ...makeup.sort((a, b) => a.name.localeCompare(b.name, "vi"))];

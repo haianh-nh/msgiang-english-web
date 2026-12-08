@@ -108,6 +108,11 @@ describe("roster and payload", () => {
       ["s9", "Dũng", "makeup", "G3.2"],
     ]);
   });
+  it("each row carries the student's Tình trạng học, visiting makeup students included", () => {
+    const withNotes = classes.map((c) => (c.id === "c1" ? { ...c, students: [{ id: "s1", name: "An", studyNote: "Yếu phần đọc" }, { id: "s2", name: "Bình" }] } : c));
+    const sch = { ...schedule, makeupStudents: { ...schedule.makeupStudents, s9: { ...schedule.makeupStudents.s9, studyNote: "Học tốt" } } };
+    expect(buildRoster(s, withNotes as any, sch as any).map((x) => [x.studentId, x.studyNote || ""])).toEqual([["s1", "Yếu phần đọc"], ["s2", ""], ["s9", "Học tốt"]]);
+  });
   it("a cancelled plan stays only when the student was marked absent in this session", () => {
     const withMiss = { ...schedule, attendanceSessions: { ["att_" + s.key]: { saved: true, rows: { makeup_s8: { studentId: "s8", type: "makeup", status: "absent" } } } } };
     expect(buildRoster(s, classes, withMiss).map((x) => x.studentId)).toContain("s8");

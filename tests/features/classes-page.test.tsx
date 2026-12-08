@@ -106,7 +106,7 @@ describe("ClassDetailPage", () => {
     await u.clear(phone);
     await u.type(phone, "0987 654 321");
     await u.click(within(dlg).getByRole("button", { name: "Lưu thay đổi" }));
-    expect(body(calls, "/api/students/s1", "PATCH")).toEqual({ name: "An", parentName: "Mẹ An", parentPhone: "0987 654 321", contact: "Zalo mẹ", note: "" });
+    expect(body(calls, "/api/students/s1", "PATCH")).toEqual({ name: "An", parentName: "Mẹ An", parentPhone: "0987 654 321", contact: "Zalo mẹ", note: "", studyNote: "" });
     expect(await screen.findByRole("status")).toBeTruthy();
   });
 
