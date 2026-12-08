@@ -39,12 +39,6 @@ export function MessageDialog({ row, monthKey, onClose, onChanged, onPay }: { ro
   return (
     <Dialog title="Học phí gửi phụ huynh" subtitle={`${row.studentName} · ${row.className} · ${monthLabel(monthKey)}`} onClose={onClose} busy={act.busy} error={act.error} size="lg"
       footer={<>
-        {qr.canAddDebt && (
-          <label className={`${s.checkLine} ${s.footCheck}`}>
-            <input type="checkbox" checked={qr.withDebt} onChange={(e) => qr.setWithDebt(e.target.checked)} />
-            <span>QR gồm cả công nợ cũ ({money(row.previousDebt)})</span>
-          </label>
-        )}
         {qr.state === "ok" && <>
           <Button type="button" variant="ghost" disabled={!qr.img} onClick={qr.copy}>Chép ảnh QR</Button>
           {qr.img ? <a className="btnLink" href={qr.img} download={qr.fileName}><Button type="button" variant="ghost">Tải ảnh QR</Button></a> : <Button type="button" variant="ghost" disabled>Tải ảnh QR</Button>}
@@ -76,11 +70,10 @@ export function MessageDialog({ row, monthKey, onClose, onChanged, onPay }: { ro
 
 /** VietQR for the parent: bank, amount and transfer note already filled in. Made in the browser, free. */
 function useTuitionQr(row: BillingRow, monthKey: string, bank: (PayeeAccount & { bin: string }) | undefined, centerName: string, enabled: boolean) {
-  const [withDebt, setWithDebt] = useState(false);
   const [img, setImg] = useState("");
   const [status, setStatus] = useState("");
-  // Only old debt left: the QR is for that debt.
-  const amount = row.currentAmount > 0 ? row.currentAmount + (withDebt ? row.previousDebt : 0) : row.previousDebt;
+  // Same as TỔNG CẦN ĐÓNG in the message: this month plus any old debt.
+  const amount = row.currentAmount + row.previousDebt;
   const note = transferNote(row.studentName, monthKey);
   const state: "loading" | "nobank" | "zero" | "ok" = !enabled ? "loading" : !bank?.bankName ? "nobank" : amount <= 0 ? "zero" : "ok";
   useEffect(() => {
@@ -95,8 +88,7 @@ function useTuitionQr(row: BillingRow, monthKey: string, bank: (PayeeAccount & {
     return () => { live = false; };
   }, [state, bank?.bin, bank?.account, bank?.holder, bank?.bankName, amount, note, row.studentName, monthKey, centerName]); // eslint-disable-line react-hooks/exhaustive-deps
   return {
-    state, img, amount, withDebt, setWithDebt, status,
-    canAddDebt: state === "ok" && row.previousDebt > 0 && row.currentAmount > 0,
+    state, img, amount, status,
     fileName: `QR hoc phi ${note.replace(/^HP /, "")}.png`,
     copy: async () => {
       const r = await copyImage(img);

@@ -110,16 +110,16 @@ export function messageText(r: BillingRow, monthKey: string, bank?: PayeeAccount
   else if (r.adjustmentAmount > 0) lines.push(`- Học phí phát sinh: ${money(r.adjustmentAmount)}`);
   if (r.materialFee > 0) lines.push(`- Tiền học liệu: ${money(r.materialFee)}${r.materialNote ? ` (${r.materialNote})` : ""}`);
   if (r.creditAmount > 0) lines.push(`- Khấu trừ từ tháng trước: ${money(r.creditAmount)}`);
+  // Old debt is listed with this month's lines and counted in the total.
+  if (r.previousDebt > 0) lines.push(`- Công nợ cũ chưa nộp: ${money(r.previousDebt)} (${arrearsText(r)})`);
   const details = lines.length ? `${lines.join("\n")}\n` : "";
-  // The total is this month's tuition only; old debt is a separate line after it.
-  const debt = r.previousDebt > 0 ? `\nCông nợ cũ chưa nộp: ${money(r.previousDebt)} (${arrearsText(r)})\n` : "";
   return `Kính gửi phụ huynh bé ${r.studentName},
 
 Trung tâm Ms.Giang English gửi thông tin học phí ${monthLabel(monthKey).toLowerCase()} của bé:
 - Lớp: ${r.className}
 - Số buổi dự kiến trong tháng: ${r.plannedSessions || 0} buổi
-${details}${TOTAL_LABEL}: ${money(r.currentAmount)}
-${debt}
+${details}${TOTAL_LABEL}: ${money(r.currentAmount + r.previousDebt)}
+
 Phụ huynh vui lòng kiểm tra và thanh toán đúng hạn. Xin cảm ơn!
 
 ${paymentInfo(bank)}

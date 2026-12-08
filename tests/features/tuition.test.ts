@@ -42,8 +42,8 @@ describe("tuition derive", () => {
     expect(text).toContain("Kính gửi phụ huynh bé An,");
     expect(text).toContain("thông tin học phí tháng 12/2026 của bé");
     expect(text).toContain("- Khấu trừ từ tháng trước: 70.000đ");
-    expect(text).toContain("TỔNG CẦN ĐÓNG: 560.000đ"); // this month only
-    expect(text).toContain("TỔNG CẦN ĐÓNG: 560.000đ\n\nCông nợ cũ chưa nộp: 630.000đ (Tháng 11/2026: 630.000đ)");
+    // Old debt sits under this month's lines and is counted in the total.
+    expect(text).toContain("- Khấu trừ từ tháng trước: 70.000đ\n- Công nợ cũ chưa nộp: 630.000đ (Tháng 11/2026: 630.000đ)\nTỔNG CẦN ĐÓNG: 1.190.000đ\n");
     // Only ordinary, precomposed Vietnamese letters: no "mathematical" letters, no loose combining accents.
     expect(/[\u{1D400}-\u{1D7FF}]/u.test(text)).toBe(false);
     expect(text).toBe(text.normalize("NFC"));

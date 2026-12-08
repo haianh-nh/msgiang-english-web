@@ -83,4 +83,3 @@
 .qrBox { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; border: 1px solid var(--line-soft); border-radius: 12px; padding: var(--space-3); background: #fff; }
 .qrImg { width: 100%; aspect-ratio: 720 / 1010; border-radius: 8px; background: #f2f4f7; }
 @media (max-width: 720px) { .messageWrap { grid-template-columns: 1fr; } .qrBox { max-width: 320px; justify-self: center; } }
-.footCheck { margin-right: auto; align-self: center; }
