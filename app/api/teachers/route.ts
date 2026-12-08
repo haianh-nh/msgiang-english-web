@@ -43,11 +43,12 @@ export async function GET() {
 
   try {
     const teachers = await fetchTeachersV48();
-    // Every account is staff: list the ones without a card too (Lễ tân, Admin accounts…).
+    // Every account is staff: list the ones without a card too (e.g. Lễ tân). A card-less Admin
+    // account is the system login, not a person on staff, so it stays hidden.
     const { data: users, error } = await supabaseAdmin().from("official_users").select("id,name,phone,email,roles,status,must_change_password");
     if (error) throw error;
     const carded = new Set(teachers.map((t: any) => t.userId).filter(Boolean));
-    const cardless = (users || []).filter((u: any) => !carded.has(u.id)).map((u: any) => ({
+    const cardless = (users || []).filter((u: any) => !carded.has(u.id) && !(Array.isArray(u.roles) && u.roles.includes("admin"))).map((u: any) => ({
       id: "", userId: u.id, name: u.name || u.phone, phone: u.phone || "", email: u.email || "",
       roles: Array.isArray(u.roles) ? u.roles : [], status: u.status === "inactive" ? "inactive" : "active",
       mustChangePassword: !!u.must_change_password, note: "",

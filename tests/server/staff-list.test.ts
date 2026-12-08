@@ -13,13 +13,14 @@ import { GET, PATCH } from "@/app/api/teachers/route";
 const cards = [{ id: "t1", user_id: "u1", name: "Lan", phone: "0901", email: null, status: "active", note: null, official_users: { id: "u1", phone: "0901", roles: ["teacher"], status: "active" } }];
 const users = [
   { id: "u1", name: "Lan", phone: "0901", email: null, roles: ["teacher"], status: "active", must_change_password: false },
+  { id: "u0", name: "Admin hệ thống", phone: "admin", email: null, roles: ["admin"], status: "active", must_change_password: false },
   { id: "u9", name: "Diệp", phone: "0909", email: null, roles: ["receptionist"], status: "active", must_change_password: false },
 ];
 
 describe("Nhân viên list", () => {
   beforeEach(() => { fake = fakeSupabase((c) => answer(c)); user = { id: "admin", roles: ["admin"] }; });
 
-  it("lists every account, including those without a staff card", async () => {
+  it("lists every account, including those without a staff card, except the bare Admin login", async () => {
     answer = (c) => (c.table === "official_teachers" ? { data: cards } : c.table === "official_users" ? { data: users } : { data: [] });
     const body = await (await GET()).json();
     expect(body.teachers.map((t: any) => [t.name, t.id, t.userId])).toEqual([["Diệp", "", "u9"], ["Lan", "t1", "u1"]]);
@@ -31,7 +32,7 @@ describe("Nhân viên list", () => {
     answer = (c) => {
       if (c.table === "official_teachers" && c.op === "insert") { created = true; return { data: { id: "t9" } }; }
       if (c.table === "official_teachers" && c.op === "select") return { data: created ? { id: "t9", user_id: "u9", name: "Diệp", phone: "0909", status: "active" } : null };
-      if (c.table === "official_users" && c.op === "select") return { data: { ...users[1], roles: ["receptionist"] } };
+      if (c.table === "official_users" && c.op === "select") return { data: { ...users[2], roles: ["receptionist"] } };
       return { data: null };
     };
     const res = await PATCH(new Request("http://x", { method: "PATCH", body: JSON.stringify({ userId: "u9", name: "Diệp", phone: "0909" }) }) as any);
