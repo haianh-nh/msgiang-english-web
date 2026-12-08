@@ -15,7 +15,7 @@ describe("payslip popup", () => {
     vi.useFakeTimers({ now: new Date("2026-12-08T00:30:00+07:00"), toFake: ["Date"] });
     const { rerender } = render(<PayslipDialog row={row({ missingRate: true })} month="2026-11" onClose={() => {}} onDone={() => {}} />);
     expect(screen.getByText("Phiếu lương tháng 11/2026")).toBeTruthy();
-    expect(screen.getByText("Dạy chính (GV)")).toBeTruthy();
+    expect(screen.getByText("Lớp chính (GV)")).toBeTruthy();
     expect(btn("Chốt lương")!.disabled).toBe(true);
     expect(screen.getByText("Chưa có mức lương, chưa chốt được")).toBeTruthy();
     rerender(<PayslipDialog row={row({ unattended: ["c1|2026-11-03|Tue|17:00-18:30"] })} month="2026-11" onClose={() => {}} onDone={() => {}} />);

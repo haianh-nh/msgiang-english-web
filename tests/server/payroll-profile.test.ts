@@ -31,6 +31,13 @@ describe("payroll profile", () => {
     expect(fake.calls.find((c) => c.op === "upsert")!.payload).toMatchObject({ effective_month: "2026-11" });
   });
 
+  it("stores the 1-1 and tutoring rates; left empty they are null (= regular-class rate)", async () => {
+    await put({ teacherId: "t1", pay: { payType: "hourly", hourlyRate: 120000, oneOnOneRate: 200000, tutoringRate: "", from: "this" } });
+    expect(fake.calls.find((c) => c.op === "upsert")!.payload).toMatchObject({ hourly_rate: 120000, one_on_one_rate: 200000, tutoring_rate: null });
+    fake = fakeSupabase((c) => answer(c));
+    expect((await put({ teacherId: "t1", pay: { payType: "hourly", hourlyRate: 120000, tutoringRate: -5, from: "this" } })).status).toBe(400);
+  });
+
   it("'tháng trước' rewrites last month while it is still open", async () => {
     answer = (c) => (c.table === "official_staff_pay_rates" ? { data: [{ effective_month: "2026-11" }] } : { data: null });
     await put({ teacherId: "t1", pay: { payType: "hourly", hourlyRate: 130000, from: "prev" } });

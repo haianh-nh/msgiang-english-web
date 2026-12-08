@@ -94,6 +94,7 @@ export function toV48Class(c: any, options: { includeTuition?: boolean } = {}) {
     createdAt: c.created_at || "",
     grade: c.grade || gradeOf(c.name),
     note: c.note || "",
+    oneOnOne: !!c.is_one_on_one,
   };
 }
 

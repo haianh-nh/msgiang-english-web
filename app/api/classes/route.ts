@@ -89,6 +89,7 @@ export async function POST(req: NextRequest) {
       start_date: startDate,
       status: "active",
       note: body.note || null,
+      is_one_on_one: !!body.oneOnOne,
     })
     .select("id")
     .single();

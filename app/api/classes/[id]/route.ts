@@ -88,6 +88,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (body.startDate !== undefined || body.start_date !== undefined) update.start_date = body.startDate || body.start_date;
   if (body.endDate !== undefined || body.end_date !== undefined) update.end_date = body.endDate || body.end_date || null;
   if (body.note !== undefined) update.note = String(body.note || "").trim() || null;
+  if (body.oneOnOne !== undefined) update.is_one_on_one = !!body.oneOnOne;
 
   if (body.teacherId !== undefined || body.teacher_id !== undefined || body.teacherName !== undefined || body.teacher !== undefined) {
     const teacher = await teacherRefFromIdOrName(body.teacherId || body.teacher_id, body.teacherName || body.teacher);

@@ -36,6 +36,7 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
   const [count, setCount] = useState(initialRows.length === 1 ? 1 : 2);
   const [startDate, setStartDate] = useState(mode === "edit" ? source?.startDate || today : "");
   const [note, setNote] = useState(mode === "edit" ? source?.note || "" : "");
+  const [oneOnOne, setOneOnOne] = useState(mode === "promote" || mode === "edit" ? !!source?.oneOnOne : false);
   // A schedule change applies from this date; earlier lessons, attendance and tuition keep the old schedule.
   const [effectiveFrom, setEffectiveFrom] = useState(upcoming?.from || today);
   const [picked, setPicked] = useState<Set<string>>(new Set((source?.students || []).map((x) => x.id)));
@@ -64,17 +65,17 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
     const ok = await act.run(async () => {
       try {
         if (mode === "create") {
-          const data: any = await apiPost("/api/classes", { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts });
+          const data: any = await apiPost("/api/classes", { name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, oneOnOne, schedules, confirmTeacherConflicts });
           newId = data?.class?.id;
         } else if (mode === "edit") {
           await apiPatch(`/api/classes/${encodeURIComponent(source!.id)}`, {
-            name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, schedules, confirmTeacherConflicts,
+            name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart, note, oneOnOne, schedules, confirmTeacherConflicts,
             ...(scheduleChanged ? { scheduleEffectiveFrom: effectiveFrom } : {}),
           });
         } else {
           const data: any = await apiPost("/api/classes/transfer", {
             sourceClassId: source!.id, name: name.trim(), teacherId, assistantTeacherId: taId, startDate: effectiveStart,
-            oldEndDate: addDaysYmd(effectiveStart, -1), schedules, studentIds: [...picked],
+            oldEndDate: addDaysYmd(effectiveStart, -1), schedules, studentIds: [...picked], oneOnOne,
           });
           newId = data?.newClass?.id;
         }
@@ -109,6 +110,10 @@ export function ClassFormDialog({ mode, source, teachers, today, onClose, onDone
         <Field label="Ngày bắt đầu">
           <input type="date" value={effectiveStart} onChange={(e) => setStartDate(e.target.value)} />
         </Field>
+        <label style={{ gridColumn: "1 / -1", display: "flex", gap: 8, alignItems: "center", fontWeight: 600 }}>
+          <input type="checkbox" checked={oneOnOne} onChange={(e) => setOneOnOne(e.target.checked)} />
+          Lớp 1-1 (một học sinh, tính lương mức dạy 1-1)
+        </label>
         <Field label="Giáo viên">
           <select value={teacherId || ""} onChange={(e) => setTeacherId(e.target.value)}>
             <option value="">Chưa phân công</option>

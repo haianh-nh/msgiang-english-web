@@ -54,6 +54,10 @@ export async function PUT(req: NextRequest) {
     const hourly = Number(body.pay.hourlyRate);
     if (!Number.isInteger(hourly) || hourly < 0) return NextResponse.json({ error: "Tiền/giờ phải là số nguyên không âm" }, { status: 400 });
     if (payType === "fixed" && (!Number.isInteger(base) || base <= 0)) return NextResponse.json({ error: "Nhập lương cứng" }, { status: 400 });
+    // 1-1 and tutoring rates are optional: empty = same as the regular-class rate.
+    const optional = (v: unknown) => (v === "" || v === null || v === undefined ? null : Number(v));
+    const oneOnOne = optional(body.pay.oneOnOneRate), tutoring = optional(body.pay.tutoringRate);
+    for (const v of [oneOnOne, tutoring]) if (v !== null && (!Number.isInteger(v) || v < 0)) return NextResponse.json({ error: "Tiền/giờ phải là số nguyên không âm" }, { status: 400 });
     // The first rate a person gets covers everything from the first payroll month; later ones
     // apply from last month (while still open), this month or next month.
     const { data: existing, error: exErr } = await sb.from("official_staff_pay_rates").select("effective_month").eq("teacher_id", teacherId).limit(1);
@@ -64,7 +68,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: `Lương tháng ${month.slice(5)}/${month.slice(0, 4)} của người này đã chốt. Chọn tháng khác.` }, { status: 409 });
     }
     const { error } = await sb.from("official_staff_pay_rates").upsert(
-      { teacher_id: teacherId, pay_type: payType, base_salary: base, hourly_rate: hourly, effective_month: month, created_by: user.id, created_at: new Date().toISOString() },
+      { teacher_id: teacherId, pay_type: payType, base_salary: base, hourly_rate: hourly, one_on_one_rate: oneOnOne, tutoring_rate: tutoring, effective_month: month, created_by: user.id, created_at: new Date().toISOString() },
       { onConflict: "teacher_id,effective_month" },
     );
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

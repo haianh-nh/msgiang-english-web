@@ -11,12 +11,16 @@ export const vnMonth = (offset = 0) => {
   return d.toISOString().slice(0, 7);
 };
 
-export type Rate = { teacherId: string; payType: "fixed" | "hourly"; baseSalary: number; hourlyRate: number; effectiveMonth: string };
+import type { Rate } from "@/lib/payroll/compute";
+export type { Rate };
 export type Bank = { bankName: string; accountNumber: string; accountName: string; qrPath: string };
 
 export const mapRate = (r: any): Rate => ({
   teacherId: String(r.teacher_id), payType: r.pay_type === "fixed" ? "fixed" : "hourly",
-  baseSalary: Number(r.base_salary || 0), hourlyRate: Number(r.hourly_rate || 0), effectiveMonth: String(r.effective_month),
+  baseSalary: Number(r.base_salary || 0), hourlyRate: Number(r.hourly_rate || 0),
+  oneOnOneRate: r.one_on_one_rate == null ? null : Number(r.one_on_one_rate),
+  tutoringRate: r.tutoring_rate == null ? null : Number(r.tutoring_rate),
+  effectiveMonth: String(r.effective_month),
 });
 
 /** The rate in force for `month`: the latest effective_month not after it. */

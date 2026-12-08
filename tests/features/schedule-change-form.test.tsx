@@ -33,3 +33,16 @@ describe("changing the schedule of a running class", () => {
     expect((screen.getByLabelText("Buổi 1 · Ngày học") as HTMLSelectElement).value).toBe("Tue");
   });
 });
+
+describe("1-1 class flag", () => {
+  it("shows the current flag and sends the change", async () => {
+    const bodies: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => { bodies.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({ ok: true })); }));
+    render(<ClassFormDialog mode="edit" source={{ ...source, oneOnOne: true } as any} teachers={[]} today="2026-12-07" onClose={() => {}} onDone={() => {}} />);
+    const box = screen.getByLabelText("Lớp 1-1 (một học sinh, tính lương mức dạy 1-1)") as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    await userEvent.click(box);
+    await userEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    expect(bodies[0]).toMatchObject({ oneOnOne: false });
+  });
+});

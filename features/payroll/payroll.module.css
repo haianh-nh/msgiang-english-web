@@ -84,6 +84,7 @@
 .lessonTable tr[data-miss] td { background: #fffaf0; }
 .tag { display: inline-block; font-size: 11.5px; font-weight: 800; padding: 1px 7px; border-radius: 6px; background: #f3eef0; color: #5b5560; }
 .tag[data-t="cover"], .tag[data-t="extra"] { background: var(--green-soft); color: var(--green); }
+.tag[data-t="kind"] { background: var(--blue-soft); color: var(--blue); }
 .tag[data-t="absent"], .tag[data-t="covered"] { background: #fff1f2; color: #be123c; }
 
 /* Payslip popup body: the slip sits on the page tint */

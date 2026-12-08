@@ -20,7 +20,7 @@ export async function lessonsOfMonth(month: string): Promise<Lesson[]> {
   const sb = supabaseAdmin();
   const { start, end } = monthRange(month);
   const [classesRes, makeupRes, cancelRes, attRes, subRes] = await Promise.all([
-    sb.from("official_classes").select("id,name,status,note,start_date,end_date,teacher_id,assistant_teacher_id,official_class_schedules(day_of_week,start_time,end_time,sort_order,effective_from)"),
+    sb.from("official_classes").select("id,name,status,note,is_one_on_one,start_date,end_date,teacher_id,assistant_teacher_id,official_class_schedules(day_of_week,start_time,end_time,sort_order,effective_from)"),
     sb.from("official_class_makeup_sessions").select("class_id,makeup_date,day_key,start_time,end_time,teacher_id,status,source_session_key").gte("makeup_date", start).lte("makeup_date", end).neq("status", "cancelled"),
     sb.from("official_session_cancellations").select("session_key,absence_type").gte("session_date", start).lte("session_date", end),
     sb.from("official_attendance_sessions").select("session_key,saved,first_saved_at").gte("session_date", start).lte("session_date", end),
@@ -37,7 +37,7 @@ export async function lessonsOfMonth(month: string): Promise<Lesson[]> {
   const lesson = (key: string, c: any, date: string, start: string, end: string, kind: Lesson["kind"], teacherId: string | null): Lesson => {
     const att: any = attendance.get(key);
     return {
-      key, date, start, end, className: c?.name || "Lớp", kind,
+      key, date, start, end, className: c?.name || "Lớp", kind, oneOnOne: !!c?.is_one_on_one,
       teacherId: teacherId || null, taId: c?.assistant_teacher_id ? String(c.assistant_teacher_id) : null,
       sub: subs.get(key) || {}, cancelled: (cancelled.get(key) as Lesson["cancelled"]) || null,
       firstSavedAt: att?.first_saved_at || null, attended: !!att?.saved,

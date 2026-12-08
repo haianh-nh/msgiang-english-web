@@ -25,6 +25,7 @@ export const CLASS_WITH_RELATIONS_SELECT = `
   end_date,
   status,
   note,
+  is_one_on_one,
   created_at,
   updated_at,
   official_teachers:teacher_id(id,name),

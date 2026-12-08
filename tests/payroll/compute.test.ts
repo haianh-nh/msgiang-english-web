@@ -97,3 +97,47 @@ describe("computePayroll", () => {
     expect(computePayroll(base({ rates: [fixed("t1")] })).t1.total).toBe(8000000);
   });
 });
+
+describe("separate rates for regular, 1-1 and tutoring lessons", () => {
+  const rates3 = (o: any = {}) => ({ teacherId: "t1", payType: "hourly" as const, baseSalary: 0, hourlyRate: 100000, oneOnOneRate: 200000, tutoringRate: 150000, effectiveMonth: "2026-11", ...o });
+
+  it("hourly: each lesson is paid at the rate of its kind, and items carry that kind", () => {
+    const r = computePayroll(base({ rates: [rates3()], lessons: [
+      L({ key: "a" }),
+      L({ key: "b", oneOnOne: true, className: "Danny 1-1" }),
+      L({ key: "c", kind: "tutoring", className: "Học kèm G3.1" }),
+      L({ key: "d", kind: "class_makeup", oneOnOne: true }),
+    ] }));
+    expect(r.t1.total).toBe(150000 + 300000 + 225000 + 300000);
+    expect(r.t1.items.map((i) => i.cat)).toEqual(["main", "one_on_one", "tutoring", "one_on_one"]);
+  });
+
+  it("missing 1-1 / tutoring rates fall back to the regular-class rate", () => {
+    const r = computePayroll(base({ rates: [rates3({ oneOnOneRate: null, tutoringRate: null })], lessons: [L({ key: "b", oneOnOne: true }), L({ key: "c", kind: "tutoring" })] }));
+    expect(r.t1.total).toBe(300000);
+  });
+
+  it("fixed: only regular group lessons are in the base; 1-1 and tutoring are added at their rates; a make-up uses its class's rate", () => {
+    const r = computePayroll(base({ rates: [rates3({ payType: "fixed", baseSalary: 8000000 })], lessons: [
+      L({ key: "a" }),
+      L({ key: "b", oneOnOne: true }),
+      L({ key: "c", kind: "tutoring" }),
+      L({ key: "m", kind: "class_makeup" }),
+    ] }));
+    expect(r.t1.total).toBe(8000000 + 300000 + 225000 + 150000);
+  });
+
+  it("covering a 1-1 lesson pays the 1-1 rate; the fixed-salary owner loses nothing for a lesson outside the base", () => {
+    const r = computePayroll(base({
+      rates: [rates3({ payType: "fixed", baseSalary: 8000000 }), rates3({ teacherId: "t2" })],
+      lessons: [L({ key: "b", oneOnOne: true, sub: { teacher: "t2" } }), L({ key: "a", sub: { teacher: "t2" } })],
+    }));
+    expect(r.t2.total).toBe(300000 + 150000);
+    expect(r.t1.total).toBe(8000000 - 150000);
+  });
+
+  it("a 1-1 lesson cancelled 'Giáo viên nghỉ' deducts nothing from a fixed salary (it was never in the base)", () => {
+    const r = computePayroll(base({ rates: [rates3({ payType: "fixed", baseSalary: 8000000 })], lessons: [L({ key: "b", oneOnOne: true, cancelled: "teacher" }), L({ key: "a", cancelled: "teacher" })] }));
+    expect(r.t1.total).toBe(8000000 - 150000);
+  });
+});

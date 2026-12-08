@@ -1,8 +1,11 @@
 // Monthly pay from lessons. Pure: the server loader gathers the input, closing stores the output.
 //
-// Hourly staff: every hour taught (as teacher or TA) × rate.
-// Fixed staff: base + rate × (hours covering someone + hours of dạy bù / học kèm)
-//              − rate × (hours someone covered for them + hours of their regular lessons cancelled "teacher").
+// Every lesson has a kind with its own hourly rate: regular group class ("main"), 1-1, tutoring
+// (học kèm). A dạy bù takes its class's kind. 1-1 / tutoring rates left empty = the main rate.
+// Hourly staff: every hour taught (as teacher or TA) × the rate of its kind.
+// Fixed staff: the base covers their own regular group lessons only; everything else (dạy bù of a
+//              group class, 1-1, tutoring, covering someone) is added at its rate. Losing a lesson
+//              that is in the base (someone covered it, or cancelled "Giáo viên nghỉ") deducts it.
 // Late attendance (first save after 00:00 of the lesson day, from penalty.from): teacher and TA
 // share the penalty, a teacher alone pays it all. Past lessons not attended block closing.
 
@@ -10,13 +13,31 @@ export type Role = "teacher" | "ta";
 export type Lesson = {
   key: string; date: string; start: string; end: string; className: string;
   kind: "regular" | "class_makeup" | "tutoring";
+  /** The class is a 1-1 class (official_classes.is_one_on_one). */
+  oneOnOne?: boolean;
   teacherId: string | null; taId: string | null;
   sub: { teacher?: string; ta?: string };
   cancelled: null | "teacher" | "center";
   firstSavedAt: string | null;
   attended: boolean;
 };
-export type Rate = { teacherId: string; payType: "fixed" | "hourly"; baseSalary: number; hourlyRate: number; effectiveMonth: string };
+export type Rate = {
+  teacherId: string; payType: "fixed" | "hourly"; baseSalary: number;
+  /** Regular group class rate per hour. */
+  hourlyRate: number;
+  /** Per hour for 1-1 / tutoring; null = same as hourlyRate. */
+  oneOnOneRate?: number | null; tutoringRate?: number | null;
+  effectiveMonth: string;
+};
+export type LessonCat = "main" | "one_on_one" | "tutoring";
+export const lessonCat = (l: Pick<Lesson, "kind" | "oneOnOne">): LessonCat => (l.kind === "tutoring" ? "tutoring" : l.oneOnOne ? "one_on_one" : "main");
+/** The rate a person gets per hour for a lesson of this kind. */
+export function rateOfCat(r: Rate | null, cat: LessonCat): number {
+  if (!r) return 0;
+  if (cat === "one_on_one" && r.oneOnOneRate != null) return r.oneOnOneRate;
+  if (cat === "tutoring" && r.tutoringRate != null) return r.tutoringRate;
+  return r.hourlyRate;
+}
 export type PayrollInput = {
   month: string; nowMs: number; lessons: Lesson[]; rates: Rate[];
   penalty: { amount: number; from: string };
@@ -25,6 +46,8 @@ export type PayrollInput = {
 };
 export type PayItem = {
   key: string; date: string; start: string; end: string; className: string; role: Role; hours: number; amount: number;
+  /** Lesson kind (older closed snapshots have none = main). */
+  cat?: LessonCat;
   type: "teach" | "cover" | "extra" | "covered" | "absent" | "late";
 };
 export type PayLine = {
@@ -57,22 +80,24 @@ export function computePayroll(input: PayrollInput): Record<string, PayLine> {
     }
     return out[id];
   };
-  const rateOf = (id: string) => line(id).rate?.hourlyRate || 0;
   const isFixed = (id: string) => line(id).payType === "fixed";
   const push = (id: string, l: Lesson, role: Role, hours: number, amount: number, type: PayItem["type"]) =>
-    line(id).items.push({ key: l.key, date: l.date, start: l.start, end: l.end, className: l.className, role, hours, amount, type });
+    line(id).items.push({ key: l.key, date: l.date, start: l.start, end: l.end, className: l.className, role, hours, amount, type, cat: lessonCat(l) });
 
   for (const r of input.rates) if (rateFor(input.rates, r.teacherId, input.month)) line(r.teacherId);
 
   for (const l of input.lessons) {
     const h = hoursOf(l);
+    const cat = lessonCat(l);
+    const pay = (id: string) => Math.round(h * rateOfCat(line(id).rate, cat));
+    const inBase = l.kind === "regular" && cat === "main"; // what a fixed salary already covers
     const original: Record<Role, string | null> = { teacher: l.teacherId, ta: l.taId };
 
     if (l.cancelled) {
-      if (l.cancelled === "teacher" && l.kind === "regular") {
+      if (l.cancelled === "teacher" && inBase) {
         for (const role of ["teacher", "ta"] as Role[]) {
           const id = original[role];
-          if (id && isFixed(id)) push(id, l, role, 0, -Math.round(h * rateOf(id)), "absent");
+          if (id && isFixed(id)) push(id, l, role, 0, -pay(id), "absent");
         }
       }
       continue;
@@ -87,13 +112,13 @@ export function computePayroll(input: PayrollInput): Record<string, PayLine> {
       const ln = line(id);
       ln.hours += h;
       if (!l.attended) ln.unattended.push(l.key);
-      if (!isFixed(id)) push(id, l, role, h, Math.round(h * rateOf(id)), covering ? "cover" : "teach");
-      else if (covering) push(id, l, role, h, Math.round(h * rateOf(id)), "cover");
-      else if (l.kind !== "regular") push(id, l, role, h, Math.round(h * rateOf(id)), "extra");
+      if (covering) push(id, l, role, h, pay(id), "cover");
+      else if (!isFixed(id)) push(id, l, role, h, pay(id), "teach");
+      else if (!inBase) push(id, l, role, h, pay(id), "extra");
       else push(id, l, role, h, 0, "teach");
 
       const orig = original[role];
-      if (covering && orig && isFixed(orig)) push(orig, l, role, 0, -Math.round(h * rateOf(orig)), "covered");
+      if (covering && orig && isFixed(orig) && inBase) push(orig, l, role, 0, -pay(orig), "covered");
     }
 
     // Late attendance penalty.

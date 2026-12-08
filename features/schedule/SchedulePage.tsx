@@ -87,7 +87,9 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
   const card = (x: WeekSession) => {
     const st = statusOf(x);
     const sum = x.cancelled ? null : summaryOf(x);
-    const oneOnOne = isOneOnOne(x.className);
+    // The class's "Lớp 1-1" box decides; the name is only a fallback for data without the flag.
+    const klass = classes.find((c) => c.id === x.classId) as { oneOnOne?: boolean } | undefined;
+    const oneOnOne = klass?.oneOnOne ?? isOneOnOne(x.className);
     const substitute = !!x.covered?.teacher || (x.kind === "class_makeup" && !!x.teacherId && x.teacherId !== classes.find((c) => c.id === x.classId)?.teacherId);
     const incoming = incomingMakeups(x);
     const body = (

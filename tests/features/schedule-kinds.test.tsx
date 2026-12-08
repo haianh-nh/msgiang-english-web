@@ -19,8 +19,8 @@ describe("schedule card labels", () => {
     const classes = {
       teachers: [{ id: "t1", name: "Cô Lan" }, { id: "t2", name: "Ms Dung" }],
       classes: [
-        { id: "c1", name: "G3.1", teacherId: "t1", teacher: "Cô Lan", time: "17h00 - 18h30 Mon", status: "active", startDate: "2026-06-01", students: [{ id: "s1", name: "An" }] },
-        { id: "c2", name: "Jack 1-1", teacherId: "t1", teacher: "Cô Lan", time: "09h00 - 10h30 Tue", status: "active", startDate: "2026-06-01", students: [{ id: "s2", name: "Jack" }] },
+        { id: "c1", name: "G3.1", oneOnOne: false, teacherId: "t1", teacher: "Cô Lan", time: "17h00 - 18h30 Mon", status: "active", startDate: "2026-06-01", students: [{ id: "s1", name: "An" }] },
+        { id: "c2", name: "Jack", oneOnOne: true, teacherId: "t1", teacher: "Cô Lan", time: "09h00 - 10h30 Tue", status: "active", startDate: "2026-06-01", students: [{ id: "s2", name: "Jack" }] },
         { id: "c3", name: "Học kèm GK", teacherId: "t1", teacher: "Cô Lan", time: "", status: "active", startDate: "2026-12-09", note: "__tutoring_session__", students: [] },
       ],
     };
@@ -38,10 +38,12 @@ describe("schedule card labels", () => {
     render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><SchedulePage today="2026-12-07" nowMs={Date.parse("2026-12-07T08:00:00+07:00")} /></SWRConfig>);
 
     const sub = await screen.findByRole("button", { name: /G3\.1 18:00–19:30/ });
+    expect(within(sub).queryByText("1-1")).toBeNull();
     expect(within(sub).getByText("Dạy bù")).toBeTruthy();
     expect(within(sub).getByText("Ms Dung (dạy thay)")).toBeTruthy();
     expect(within(sub).getByText("Chưa dạy")).toBeTruthy();
-    const one = screen.getByRole("button", { name: /Jack 1-1/ });
+    // The class's "Lớp 1-1" flag decides, not its name.
+    const one = screen.getByRole("button", { name: /Jack/ });
     expect(within(one).getByText("1-1")).toBeTruthy();
     expect(within(one).getByText("+1 học bù")).toBeTruthy();
     const tut = screen.getByRole("button", { name: /Học kèm GK/ });

@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
 
   const { data: sourceClass, error: sourceError } = await supabase
     .from("official_classes")
-    .select("id,name,status")
+    .select("id,name,status,is_one_on_one")
     .eq("id", sourceClassId)
     .maybeSingle();
 
@@ -113,6 +113,7 @@ export async function POST(req: NextRequest) {
       end_date: null,
       status: "active",
       note: String(body.note || `Chuyển lên từ ${sourceClass.name}`).slice(0, 500),
+      is_one_on_one: body.oneOnOne === undefined ? !!sourceClass.is_one_on_one : !!body.oneOnOne,
     })
     .select("id")
     .single();

@@ -7,7 +7,7 @@ import { ImageDrop } from "@/components/ui/ImageDrop";
 import { Dialog, Field, dangerClass, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiDelete, apiPatch, apiPost, swrFetcher } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import { dm, hours, ITEM_LABEL, monthText, payslipLines, payslipText, roleText, STATUS_TEXT, transferNote, vnd, type PayrollRow } from "./derive";
+import { dm, hours, ITEM_LABEL, ratesText, monthText, payslipLines, payslipText, roleText, STATUS_TEXT, transferNote, vnd, type PayrollRow } from "./derive";
 import s from "./payroll.module.css";
 
 export type Reimbursement = {
@@ -261,7 +261,7 @@ export function Payslip({ row, month }: { row: PayrollRow; month: string }) {
       <div className={s.slipWho}>
         <div>
           <h3>{row.name}</h3>
-          <p>{l.rate ? `${l.payType === "fixed" ? "Lương cứng" : "Lương theo giờ"}, ${vnd(l.rate.hourlyRate)} một giờ` : "Chưa có mức lương"}</p>
+          <p>{ratesText(l)}</p>
         </div>
         <span className={s.badge} data-tone={row.status}>{STATUS_TEXT[row.status]}</span>
       </div>
@@ -288,7 +288,7 @@ export function Payslip({ row, month }: { row: PayrollRow; month: string }) {
                 {items.map((i, n) => (
                   <tr key={i.key + i.type + n} data-miss={l.unattended.includes(i.key) || undefined}>
                     <td>{dm(i.date)}<br />{i.start}–{i.end}</td>
-                    <td>{i.className}{l.unattended.includes(i.key) && <><br /><small className={s.neg}>chưa điểm danh</small></>}</td>
+                    <td>{i.className}{i.cat && i.cat !== "main" && <> <span className={s.tag} data-t="kind">{i.cat === "one_on_one" ? "1-1" : "Học kèm"}</span></>}{l.unattended.includes(i.key) && <><br /><small className={s.neg}>chưa điểm danh</small></>}</td>
                     <td>{roleText(i.role)}</td>
                     <td><span className={s.tag} data-t={i.type}>{ITEM_LABEL[i.type]}</span></td>
                     <td className={s.num}>{i.hours ? hours(i.hours) : ""}</td>

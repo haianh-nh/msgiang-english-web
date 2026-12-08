@@ -96,7 +96,7 @@ function AdminTable({ rows, noCard, month, onDone }: { rows: PayrollRow[]; noCar
                 <span className={s.avatar} aria-hidden>{initials(r.name)}</span>
                 <div style={{ minWidth: 0 }}>
                   <b>{r.name}</b>
-                  <small>{l.rate ? `${l.payType === "fixed" ? "Lương cứng" : "Theo giờ"}, ${vnd(l.rate.hourlyRate)}/giờ` : "Chưa có mức lương"}</small>
+                  <small>{l.rate ? `${l.payType === "fixed" ? "Lương cứng" : "Theo giờ"}, lớp chính ${vnd(l.rate.hourlyRate)}/giờ` : "Chưa có mức lương"}</small>
                 </div>
               </div>
               <span className={s.num}>{hours(l.hours)}</span>
