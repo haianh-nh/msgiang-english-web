@@ -23,21 +23,14 @@ const open = (r = row) => {
 describe("VietQR on the tuition message", () => {
   afterEach(() => { draw.mockClear(); copy.mockClear(); vi.unstubAllGlobals(); });
 
-  it("shows a QR for this month's total with the student's transfer note, from the Settings account", async () => {
-    open();
-    expect(((await screen.findByRole("img", { name: /Mã QR chuyển khoản/ })) as HTMLImageElement).src).toContain("data:image/png");
-    const arg = (draw.mock.calls.at(-1) as any[])[0];
-    expect(arg).toMatchObject({ amount: 1200000, note: "HP T12 NGUYEN PHUONG ANH", bankName: "Techcombank", account: "4246388338", holder: "CAO HUONG GIANG" });
-    expect(arg.payload).toContain("54071200000");
-    expect(arg.payload).toContain("0010A000000727");
-  });
-
-  it("can include the old debt in the QR amount", async () => {
-    const u = userEvent.setup();
+  it("QR amount is the whole total, old debt included, with no option to leave it out", async () => {
     open();
     await screen.findByRole("img", { name: /Mã QR chuyển khoản/ });
-    await u.click(screen.getByLabelText(/QR gồm cả công nợ cũ/));
-    await vi.waitFor(() => expect((draw.mock.calls.at(-1) as any[])[0]).toMatchObject({ amount: 1500000 }));
+    const arg = (draw.mock.calls.at(-1) as any[])[0];
+    expect(arg).toMatchObject({ amount: 1500000, note: "HP T12 NGUYEN PHUONG ANH", bankName: "Techcombank", account: "4246388338", holder: "CAO HUONG GIANG" });
+    expect(arg.payload).toContain("54071500000");
+    expect(arg.payload).toContain("0010A000000727");
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("copies the QR picture for pasting into Zalo", async () => {
