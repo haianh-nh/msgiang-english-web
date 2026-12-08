@@ -9,7 +9,7 @@ type Props = {
   onClose: () => void;
   /** While true the dialog cannot be closed (a save is in flight). */
   busy?: boolean;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   error?: string;
   footer?: ReactNode;
   children: ReactNode;

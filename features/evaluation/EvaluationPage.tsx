@@ -22,6 +22,13 @@ const addMonth = (m: string, n: number) => {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
+const PLACEHOLDER: Record<(typeof TEXT_FIELDS)[number][0], string> = {
+  comment: "Nhận xét chung về con trong tháng: thái độ, tiến bộ, kết quả…",
+  strengths: "Con làm tốt điều gì?",
+  improvements: "Con cần cố gắng thêm ở đâu?",
+  suggestion: "Phụ huynh có thể hỗ trợ con ở nhà thế nào?",
+};
+
 type Target = { studentId: string; studentName: string; cls: ClassRow; studyNote?: string };
 
 export function EvaluationPage({ today }: { today: string }) {
@@ -147,7 +154,7 @@ function EvaluationDialog({ target, month, existing, onClose, onSaved }: { targe
 
   return (
     <Dialog title={`Đánh giá ${target.studentName}`} subtitle={`${target.cls.name} · ${monthLabel(month)} · ${existing?.status === "published" ? "Đã gửi" : existing ? "Nháp" : "Chưa đánh giá"}`}
-      onClose={close} busy={act.busy} error={act.error} size="lg"
+      onClose={close} busy={act.busy} error={act.error} size="xl"
       footer={<>
         <Button variant="ghost" type="button" onClick={close} disabled={act.busy}>{confirmClose ? "Bỏ thay đổi" : "Đóng"}</Button>
         <Button variant="ghost" type="button" onClick={() => save("draft")} disabled={act.busy}>Lưu nháp</Button>
@@ -157,15 +164,11 @@ function EvaluationDialog({ target, month, existing, onClose, onSaved }: { targe
       {existing?.status === "published" && dirty && <p className={noticeClass}>Đánh giá này đã gửi. Lưu nháp sẽ chuyển về trạng thái Nháp.</p>}
       <div className={s.editor}>
         <div className={s.scorePanel}>
-          <div className={s.chart} aria-hidden>
-            {SKILLS.map(([k, label]) => (
-              <div key={k} className={s.bar}>
-                <span className={s.track}><span style={{ height: `${(scores[k] / 5) * 100}%` }} /></span>
-                <b>{scores[k]}</b><small>{label}</small>
-              </div>
-            ))}
+          <div className={s.avg}>
+            <span>Trung bình</span>
+            <b>{average(scores).toFixed(1)}<small>/5</small></b>
+            <span className={s.meter} aria-hidden><span style={{ width: `${(average(scores) / 5) * 100}%` }} /></span>
           </div>
-          <p className={s.avg}>Trung bình <b>{average(scores).toFixed(1)}/5</b></p>
           {SKILLS.map(([k, label]) => (
             <div key={k} className={s.scoreRow} role="radiogroup" aria-label={label}>
               <span>{label}</span>
@@ -176,16 +179,22 @@ function EvaluationDialog({ target, month, existing, onClose, onSaved }: { targe
               </span>
             </div>
           ))}
-          <p className={s.hint}>1: cần hỗ trợ thêm · 5: rất tốt</p>
+          <p className={s.hint}>1 là cần hỗ trợ thêm, 5 là rất tốt</p>
         </div>
         <div className={s.texts}>
-          <Field label="Tình trạng học (chỉ giáo viên xem, không in vào ảnh)">
-            <input value={note} maxLength={STUDY_NOTE_MAX} placeholder="VD: Học tốt, yếu phần đọc" onChange={(e) => { setNote(e.target.value); setDirty(true); }} />
-          </Field>
-          {TEXT_FIELDS.map(([k, label]) => (
-            <Field key={k} label={k === "comment" ? `${label} (bắt buộc khi gửi)` : label}>
-              <textarea rows={3} maxLength={1200} value={ev[k]} onChange={(e) => setText(k, e.target.value)} />
+          <div className={s.studyNote}>
+            <Field label="Tình trạng học (chỉ giáo viên xem, không in vào ảnh)">
+              <input value={note} maxLength={STUDY_NOTE_MAX} placeholder="VD: Học tốt, yếu phần đọc" onChange={(e) => { setNote(e.target.value); setDirty(true); }} />
             </Field>
+          </div>
+          {TEXT_FIELDS.map(([k, label]) => (
+            <div key={k} className={s.textBox} data-field={k}>
+              <Field label={k === "comment" ? `${label} (bắt buộc khi gửi)` : label}>
+                <textarea rows={k === "comment" ? 7 : 5} maxLength={1200} value={ev[k]} onChange={(e) => setText(k, e.target.value)}
+                  placeholder={PLACEHOLDER[k]} />
+              </Field>
+              <small className={s.count} aria-hidden>{ev[k].length}/1200</small>
+            </div>
           ))}
         </div>
       </div>

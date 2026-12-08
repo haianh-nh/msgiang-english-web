@@ -28,29 +28,43 @@
 .tag[data-tone="blue"] { background: var(--blue-soft); color: var(--blue); }
 .tag[data-tone="muted"] { background: #eef0f3; color: #6b7280; }
 
-.editor { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1.2fr); gap: var(--space-4); }
-.scorePanel, .texts { display: grid; gap: 8px; align-content: start; }
-.chart { display: flex; justify-content: space-between; gap: 6px; height: 150px; align-items: flex-end; }
-.bar { display: grid; justify-items: center; gap: 2px; flex: 1; height: 100%; grid-template-rows: 1fr auto auto; }
-.track { width: 100%; max-width: 32px; height: 100%; background: #fce7ef; border-radius: 16px; display: flex; align-items: flex-end; overflow: hidden; }
-.track span { display: block; width: 100%; background: var(--red); border-radius: 16px; transition: height .15s ease; }
-.bar b { font-size: 13px; color: var(--red); }
-.bar small { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.1; }
-.avg { margin: 0; text-align: center; color: var(--muted); }
-.avg b { color: var(--red); }
-.scoreRow { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+/* Evaluation popup: compact scores on the left, roomy writing area on the right */
+.editor { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.scorePanel { display: grid; gap: 6px; align-content: start; padding: 14px; border-radius: 16px; background: #fdf8f9; border: 1px solid var(--line-soft); position: sticky; top: 0; }
+.avg { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px 8px; padding: 4px 4px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line-soft); }
+.avg > span:first-child { color: var(--muted); font-weight: 700; font-size: 14px; }
+.avg b { font-size: 30px; line-height: 1; color: var(--red-dark); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.avg b small { font-size: 15px; color: var(--muted); font-weight: 700; }
+.meter { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: #f3e3e8; overflow: hidden; }
+.meter span { display: block; height: 100%; border-radius: 999px; background: var(--red); transition: width .15s ease; }
+.scoreRow { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: 3px 4px; }
 .scoreRow > span:first-child { font-weight: 700; font-size: 14px; }
-.scoreBtns { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.scoreBtns button { width: 38px; height: 36px; border: 0; background: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.scoreBtns { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.scoreBtns button { width: 34px; height: 34px; border: 0; background: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 .scoreBtns button + button { border-left: 1px solid var(--line); }
+.scoreBtns button:hover { background: var(--red-soft); }
 .scoreBtns button[aria-checked="true"] { background: var(--red); color: #fff; }
-.hint { margin: 0; color: var(--muted); font-size: 13px; }
-.texts textarea { resize: vertical; min-height: 76px; }
+.scoreBtns button:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
+.hint { margin: 6px 4px 0; color: var(--muted); font-size: 13px; }
+
+.texts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; align-content: start; }
+.studyNote, .textBox[data-field="comment"], .textBox[data-field="suggestion"] { grid-column: 1 / -1; }
+.studyNote { padding: 10px 12px; border-radius: 14px; background: #fff8e6; border: 1px solid #f6dc9a; }
+.studyNote input { background: #fff; }
+.textBox { position: relative; }
+.texts textarea { width: 100%; resize: vertical; min-height: 140px; max-height: 50vh; line-height: 1.55; font-size: 15px; field-sizing: content; }
+.textBox[data-field="comment"] textarea { min-height: 190px; }
+.textBox[data-field="suggestion"] textarea { min-height: 120px; }
+.count { position: absolute; right: 10px; bottom: 8px; font-size: 11.5px; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
 .preview { display: block; margin: 0 auto; max-width: 100%; max-height: 68vh; width: auto; height: auto; border-radius: 12px; border: 1px solid var(--line-soft); background: #F7F4EF; }
 .download { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--red); color: #fff; font-weight: 800; }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .editor { grid-template-columns: 1fr; }
+  .scorePanel { position: static; }
+}
+@media (max-width: 760px) {
+  .texts { grid-template-columns: 1fr; }
   .row { grid-template-columns: 1fr auto; }
   .actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
