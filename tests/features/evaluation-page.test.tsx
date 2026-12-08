@@ -90,21 +90,15 @@ describe("EvaluationPage", () => {
     expect(within(hit).getByText("G3.2")).toBeTruthy();
   });
 
-  it("shows the Tình trạng học under the name and edits it in place", async () => {
-    const calls = mockApi();
+  it("the list shows the Tình trạng học only for students who have one, with no edit button", async () => {
+    mockApi();
     renderPage();
-    const u = userEvent.setup();
-    const an = within(await screen.findByRole("region", { name: "G3.1" })).getByRole("listitem", { name: "An" });
+    const g = await screen.findByRole("region", { name: "G3.1" });
+    const an = within(g).getByRole("listitem", { name: "An" });
     expect(within(an).getByText("Yếu phần đọc")).toBeTruthy();
-    await u.click(within(an).getByRole("button", { name: "Sửa tình trạng học của An" }));
-    const box = within(an).getByLabelText("Tình trạng học của An");
-    await u.clear(box);
-    await u.type(box, "Đọc tiến bộ");
-    await u.click(within(an).getByRole("button", { name: "Lưu" }));
-    await vi.waitFor(() => expect(calls.some((c) => c.url === "/api/students/s1/study-note")).toBe(true));
-    const req = calls.find((c) => c.url === "/api/students/s1/study-note")!;
-    expect(req.init?.method).toBe("PATCH");
-    expect(JSON.parse(String(req.init?.body))).toEqual({ studyNote: "Đọc tiến bộ" });
+    expect(within(g).queryByText(/Tình trạng học/)).toBeNull();
+    expect(within(g).queryByRole("button", { name: /tình trạng học/i })).toBeNull();
+    expect(within(within(g).getByRole("listitem", { name: "Bình" })).queryByLabelText(/Tình trạng học/)).toBeNull();
   });
 
   it("in the evaluation popup the note is edited but saved apart from the evaluation", async () => {

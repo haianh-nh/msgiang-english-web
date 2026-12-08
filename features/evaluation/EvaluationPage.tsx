@@ -11,7 +11,8 @@ import { scheduleLabel, type ClassRow } from "@/features/classes/derive";
 import { monthLabel } from "@/features/tuition/derive";
 import { average, blankEvaluation, canPublish, classesForMonth, classStats, fullScores, SKILLS, TEXT_FIELDS, type Evaluation, type SkillKey } from "./derive";
 import { copyImage, drawEvaluationImage } from "./image";
-import { StudyNoteEditor, saveStudyNote } from "@/features/classes/StudyNoteEditor";
+import { StudyNote } from "@/components/ui/StudyNote";
+import { saveStudyNote } from "@/lib/client/study-note";
 import { STUDY_NOTE_MAX } from "@/lib/study-note";
 import s from "./evaluation.module.css";
 
@@ -47,7 +48,7 @@ export function EvaluationPage({ today }: { today: string }) {
         <div className={s.who}>
           <b>{st.name}</b>
           {searching && <small>{cls.name}</small>}
-          <StudyNoteEditor studentId={st.id} studentName={st.name} value={st.studyNote} onSaved={() => classesQ.mutate()} />
+          <StudyNote text={st.studyNote} />
         </div>
         <span className={s.score} data-level={ev ? (average(ev.scores) >= 4 ? "high" : average(ev.scores) >= 3 ? "mid" : "low") : undefined}>
           {ev ? `${average(ev.scores).toFixed(1)}/5` : "Chưa đánh giá"}
