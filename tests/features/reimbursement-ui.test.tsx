@@ -8,7 +8,7 @@ const wrap = (el: React.ReactNode) => render(<SWRConfig value={{ provider: () =>
 const item = { id: "r1", teacherId: "t1", name: "Cô Lan", amount: 230000, purpose: "Giấy in", purchaseDate: "2026-12-05", status: "pending", rejectReason: "", payrollMonth: "", receiptUrl: "https://x/r.jpg", createdAt: "" };
 
 describe("ReimbursementPanel", () => {
-  it("staff upload the receipt then submit", async () => {
+  it("staff may send without a photo, or with one (uploaded first)", async () => {
     const calls: any[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method || "GET", body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body });
@@ -21,13 +21,52 @@ describe("ReimbursementPanel", () => {
     await userEvent.click(await screen.findByRole("button", { name: "+ Gửi yêu cầu ứng tiền" }));
     await userEvent.type(screen.getByLabelText("Số tiền (đ)"), "230000");
     await userEvent.type(screen.getByLabelText("Mục đích"), "Giấy in");
-    await userEvent.click(screen.getByRole("button", { name: "Gửi" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    await userEvent.upload(screen.getByLabelText("Ảnh hóa đơn"), new File(["x"], "hd.jpg", { type: "image/jpeg" }));
-    await userEvent.click(screen.getByRole("button", { name: "Gửi" }));
+    (URL as any).createObjectURL = vi.fn(() => "blob:x"); (URL as any).revokeObjectURL = vi.fn();
+    await userEvent.upload(screen.getByLabelText("Chọn ảnh từ máy"), new File(["x"], "hd.jpg", { type: "image/jpeg" }));
+    await userEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu" }));
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(calls.find((c) => c.url === "https://storage/up")?.method).toBe("PUT");
     expect(calls.find((c) => c.url === "/api/reimbursements" && c.method === "POST")!.body).toMatchObject({ amount: 230000, purpose: "Giấy in", receiptPath: "receipts/t1/1.jpg" });
+  });
+
+  it("without a photo nothing is uploaded", async () => {
+    const calls: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method || "GET", body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body });
+      if (url === "/api/reimbursements" && !init?.method) return new Response(JSON.stringify({ items: [] }));
+      return new Response(JSON.stringify({ ok: true }));
+    }));
+    const onChanged = vi.fn();
+    wrap(<ReimbursementPanel onChanged={onChanged} />);
+    await userEvent.click(await screen.findByRole("button", { name: "+ Gửi yêu cầu ứng tiền" }));
+    await userEvent.type(screen.getByLabelText("Số tiền (đ)"), "50000");
+    await userEvent.type(screen.getByLabelText("Mục đích"), "Nước");
+    await userEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu" }));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(calls.some((c) => c.url === "/api/reimbursements/upload-url")).toBe(false);
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ amount: 50000, receiptPath: "" });
+  });
+
+  it("staff delete a pending or rejected request after confirming; approved ones have no delete", async () => {
+    const calls: any[] = [];
+    const items = [item, { ...item, id: "r2", purpose: "Bút", status: "rejected" }, { ...item, id: "r3", purpose: "Kéo", status: "approved" }];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method || "GET" });
+      if (url === "/api/reimbursements" && (init?.method || "GET") === "GET") return new Response(JSON.stringify({ items }));
+      return new Response(JSON.stringify({ ok: true }));
+    }));
+    const onChanged = vi.fn();
+    wrap(<ReimbursementPanel onChanged={onChanged} />);
+    expect(await screen.findByRole("button", { name: "Xóa yêu cầu Giấy in" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Xóa yêu cầu Bút" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Xóa yêu cầu Kéo" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Xóa yêu cầu Giấy in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Không xóa" }));
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Xóa yêu cầu Giấy in" }));
+    await userEvent.click(screen.getByRole("button", { name: "Xóa yêu cầu" }));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith("Đã xóa yêu cầu ứng tiền."));
+    expect(calls.find((c) => c.method === "DELETE")!.url).toBe("/api/reimbursements/r1");
   });
 
   it("Admin sees the waiting count, opens the list and approves", async () => {

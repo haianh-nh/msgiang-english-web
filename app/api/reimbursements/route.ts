@@ -57,9 +57,10 @@ export async function POST(req: NextRequest) {
   if (!Number.isInteger(amount) || amount <= 0 || amount > 100_000_000) return NextResponse.json({ error: "Số tiền không hợp lệ" }, { status: 400 });
   if (!purpose) return NextResponse.json({ error: "Nhập mục đích mua" }, { status: 400 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NextResponse.json({ error: "Chọn ngày mua" }, { status: 400 });
-  if (!receipt.startsWith(`receipts/${teacherId}/`)) return NextResponse.json({ error: "Thiếu ảnh hóa đơn" }, { status: 400 });
+  // The photo is optional; when given it must be one this person uploaded.
+  if (receipt && !receipt.startsWith(`receipts/${teacherId}/`)) return NextResponse.json({ error: "Ảnh hóa đơn không hợp lệ" }, { status: 400 });
   const { error } = await supabaseAdmin().from("official_reimbursements").insert({
-    teacher_id: teacherId, amount, purpose, purchase_date: date, receipt_path: receipt, created_by: user.id,
+    teacher_id: teacherId, amount, purpose, purchase_date: date, receipt_path: receipt || null, created_by: user.id,
   });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });

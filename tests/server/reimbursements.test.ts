@@ -73,9 +73,25 @@ describe("reimbursements", () => {
     user = { id: "a", roles: ["admin"] };
     expect((await post({ amount: 1, purpose: "x", purchaseDate: "2026-12-05", receiptPath: "receipts/t1/1.jpg" })).status).toBe(400);
   });
-  it("staff withdraw only their own pending request", async () => {
+  it("the receipt photo is optional", async () => {
     user = { id: "u1", roles: ["teacher"] };
+    world([]);
+    const res = await POST(new Request("http://x", { method: "POST", body: JSON.stringify({ amount: 50000, purpose: "Nước", purchaseDate: "2026-12-05" }) }) as any);
+    expect(res.status).toBe(200);
+    expect(fake.calls.find((c) => c.op === "insert")!.payload).toMatchObject({ receipt_path: null });
+  });
+  it("staff delete only their own request, pending or rejected — not one already approved", async () => {
+    user = { id: "u1", roles: ["teacher"] };
+    const del = () => DELETE(new Request("http://x") as any, ctx);
     answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t2", status: "pending" } });
-    expect((await DELETE(new Request("http://x") as any, ctx)).status).toBe(404);
+    expect((await del()).status).toBe(404);
+    answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t1", status: "approved" } });
+    expect((await del()).status).toBe(409);
+    for (const status of ["pending", "rejected"]) {
+      fake = fakeSupabase((c) => answer(c));
+      answer = (c) => (c.table === "official_teachers" ? { data: { id: "t1" } } : { data: { teacher_id: "t1", status, receipt_path: "receipts/t1/1.jpg" } });
+      expect((await del()).status).toBe(200);
+      expect(fake.calls.some((c) => c.op === "delete")).toBe(true);
+    }
   });
 });

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Button } from "@/components/ui";
-import { Dialog, Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
+import { ImageDrop } from "@/components/ui/ImageDrop";
+import { Dialog, Field, dangerClass, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiDelete, apiPatch, apiPost, swrFetcher } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
 import { dm, hours, ITEM_LABEL, monthText, payslipLines, payslipText, roleText, STATUS_TEXT, transferNote, vnd, type PayrollRow } from "./derive";
@@ -24,10 +25,7 @@ export function ReimbursementPanel({ onChanged }: { admin?: boolean; month?: str
   const items = q.data?.items || [];
   const changed = (m: string) => { q.mutate(); onChanged(m); };
 
-  const withdraw = (r: Reimbursement) => act.run(async () => {
-    await apiDelete(`/api/reimbursements/${r.id}`);
-    changed("Đã rút yêu cầu ứng tiền.");
-  }, "Không rút được yêu cầu.");
+  const [removing, setRemoving] = useState<Reimbursement | null>(null);
 
   return (
     <section className={s.card} aria-label="Ứng tiền mua đồ">
@@ -37,13 +35,14 @@ export function ReimbursementPanel({ onChanged }: { admin?: boolean; month?: str
         <ul className={s.reqs}>
           {items.map((r) => (
             <RequestItem key={r.id} r={r} onView={() => setViewing(r)}>
-              {r.status === "pending" && <Button size="sm" variant="ghost" type="button" onClick={() => withdraw(r)} disabled={act.busy}>Rút lại</Button>}
+              {r.status !== "approved" && <Button size="sm" variant="ghost" type="button" onClick={() => setRemoving(r)} aria-label={`Xóa yêu cầu ${r.purpose}`}>Xóa</Button>}
             </RequestItem>
           ))}
         </ul>
       ) : <p className={s.empty}>Bạn tự bỏ tiền mua đồ cho trung tâm? Gửi số tiền kèm ảnh hóa đơn, Admin duyệt xong sẽ cộng vào lương.</p>}
       <Button block type="button" onClick={() => setAdding(true)}>+ Gửi yêu cầu ứng tiền</Button>
       {viewing && <ReceiptDialog item={viewing} onClose={() => setViewing(null)} />}
+      {removing && <DeleteRequestDialog item={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); changed("Đã xóa yêu cầu ứng tiền."); }} />}
       {adding && <SubmitDialog onClose={() => setAdding(false)} onDone={() => { setAdding(false); changed("Đã gửi yêu cầu ứng tiền. Admin sẽ duyệt."); }} />}
     </section>
   );
@@ -146,24 +145,39 @@ function SubmitDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   const submit = () => act.run(async () => {
     if (!Number(v.amount)) throw new Error("Nhập số tiền.");
     if (!v.purpose.trim()) throw new Error("Nhập mục đích mua.");
-    if (!file) throw new Error("Chọn ảnh hóa đơn.");
-    const ext = (file.name.split(".").pop() || "").toLowerCase();
-    const up = await apiPost<{ path: string; uploadUrl: string }>("/api/reimbursements/upload-url", { ext, size: file.size });
-    const res = await fetch(up.uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type || "image/jpeg" } });
-    if (!res.ok) throw new Error("Không tải được ảnh hóa đơn lên.");
-    await apiPost("/api/reimbursements", { amount: Number(v.amount), purpose: v.purpose.trim(), purchaseDate: v.date, receiptPath: up.path });
+    let receiptPath = "";
+    if (file) {
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      const up = await apiPost<{ path: string; uploadUrl: string }>("/api/reimbursements/upload-url", { ext, size: file.size });
+      const res = await fetch(up.uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type || "image/jpeg" } });
+      if (!res.ok) throw new Error("Không tải được ảnh hóa đơn lên.");
+      receiptPath = up.path;
+    }
+    await apiPost("/api/reimbursements", { amount: Number(v.amount), purpose: v.purpose.trim(), purchaseDate: v.date, receiptPath });
     onDone();
   }, "Không gửi được yêu cầu.");
   return (
     <Dialog title="Yêu cầu ứng tiền mua đồ" size="sm" onClose={onClose} busy={act.busy} error={act.error}
-      footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Hủy</Button><Button type="button" onClick={submit} disabled={act.busy}>{act.busy ? "Đang gửi…" : "Gửi"}</Button></>}>
+      footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Hủy</Button><Button type="button" onClick={submit} disabled={act.busy}>{act.busy ? "Đang gửi…" : "Gửi yêu cầu"}</Button></>}>
       <div className={formGridClass}>
         <Field label="Số tiền (đ)"><input inputMode="numeric" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value.replace(/\D/g, "") })} /></Field>
         <Field label="Ngày mua"><input type="date" value={v.date} max={today} onChange={(e) => setV({ ...v, date: e.target.value })} /></Field>
         <Field label="Mục đích" full><input value={v.purpose} maxLength={500} placeholder="Mua giấy in, bút lông cho lớp G3.1" onChange={(e) => setV({ ...v, purpose: e.target.value })} /></Field>
-        <Field label="Ảnh hóa đơn" full><input type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} /></Field>
       </div>
+      <p className={s.fieldLabel}>Ảnh hóa đơn <small>(không bắt buộc)</small></p>
+      <ImageDrop label="Ảnh hóa đơn" file={file} onChange={setFile} />
       {v.amount && <p className={noticeClass}>{vnd(Number(v.amount))} sẽ được cộng vào kỳ lương gần nhất chưa chốt sau khi Admin duyệt.</p>}
+    </Dialog>
+  );
+}
+
+function DeleteRequestDialog({ item, onClose, onDone }: { item: Reimbursement; onClose: () => void; onDone: () => void }) {
+  const act = useAction();
+  const go = () => act.run(async () => { await apiDelete(`/api/reimbursements/${item.id}`); onDone(); }, "Không xóa được yêu cầu.");
+  return (
+    <Dialog title="Xóa yêu cầu ứng tiền?" size="sm" onClose={onClose} busy={act.busy} error={act.error}
+      footer={<><Button variant="ghost" type="button" onClick={onClose} disabled={act.busy}>Không xóa</Button><Button className={dangerClass} type="button" onClick={go} disabled={act.busy}>{act.busy ? "Đang xóa…" : "Xóa yêu cầu"}</Button></>}>
+      <p style={{ margin: 0 }}>Yêu cầu <b>{vnd(item.amount)}</b> cho “{item.purpose}” sẽ bị xóa hẳn{item.receiptUrl ? ", cả ảnh hóa đơn" : ""}. Không khôi phục được.</p>
     </Dialog>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageDrop } from "@/components/ui/ImageDrop";
 import { Field, formGridClass, noticeClass } from "@/components/ui/Dialog";
 import { apiPost, apiPut } from "@/lib/client/api";
 
@@ -95,11 +96,10 @@ export function PayFields({ value, onChange }: { value: PayDraft; onChange: (v: 
         </Field>
         <Field label="Số tài khoản"><input inputMode="numeric" value={value.accountNumber} onChange={(e) => set({ accountNumber: e.target.value.replace(/[^\d ]/g, "") })} /></Field>
         <Field label="Chủ tài khoản"><input value={value.accountName} onChange={(e) => set({ accountName: e.target.value.toUpperCase() })} placeholder="NGUYEN VAN A" /></Field>
-        <Field label="Ảnh QR ngân hàng">
-          <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => set({ qrFile: e.target.files?.[0] || null })} />
+        <Field label="Ảnh QR ngân hàng" full>
+          <ImageDrop label="Ảnh QR ngân hàng" file={value.qrFile} existingUrl={value.qrUrl} onChange={(f) => set({ qrFile: f })} />
         </Field>
       </div>
-      {value.qrUrl && !value.qrFile && <p className={noticeClass}>Đã có ảnh QR. Chọn ảnh khác để thay.</p>}
       <p className={noticeClass}>
         {value.payType === "fixed"
           ? "Lương cứng: tiền/giờ dùng để cộng giờ dạy thay, dạy bù, học kèm và trừ giờ nghỉ dạy."

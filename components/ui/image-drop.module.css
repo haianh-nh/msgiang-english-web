@@ -1,0 +1,13 @@
+.drop { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border: 2px dashed #ecd3da; border-radius: 14px; background: #fffafb; transition: border-color .15s, background .15s; }
+.drop[data-over] { border-color: var(--red); background: var(--red-soft); }
+.preview, .placeholder { width: 88px; height: 88px; border-radius: 10px; object-fit: cover; background: #fff; border: 1px solid var(--line-soft); }
+.placeholder { display: grid; place-items: center; font-size: 30px; opacity: .6; }
+.text { display: grid; gap: 4px; min-width: 0; font-size: 14px; }
+.text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text > span { color: var(--muted); font-size: 13px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pick, .remove { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid #f3c6d0; background: #fff; color: var(--red-dark); font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.pick:hover, .remove:hover { background: var(--red-soft); }
+.file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.file:focus-visible + .pick, .pick:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
+.error { color: #be123c; font-weight: 600; font-size: 13px; }
