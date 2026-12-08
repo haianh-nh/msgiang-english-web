@@ -29,6 +29,15 @@ describe("ReimbursementPanel", () => {
     expect(calls.find((c) => c.url === "/api/reimbursements" && c.method === "POST")!.body).toMatchObject({ amount: 230000, purpose: "Giấy in", receiptPath: "receipts/t1/1.jpg" });
   });
 
+  it("lists the requests of the month being viewed", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { urls.push(url); return new Response(JSON.stringify({ items: [{ ...item, month: "2026-11" }] })); }));
+    wrap(<ReimbursementPanel month="2026-11" onChanged={() => {}} />);
+    expect(await screen.findByText("Các khoản tính vào lương tháng 11/2026")).toBeTruthy();
+    expect(await screen.findByText((t) => t.includes("duyệt xong sẽ vào lương tháng 11/2026"))).toBeTruthy();
+    expect(urls).toContain("/api/reimbursements?month=2026-11");
+  });
+
   it("without a photo nothing is uploaded", async () => {
     const calls: any[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {

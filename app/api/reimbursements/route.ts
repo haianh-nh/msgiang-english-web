@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
-import { ownCardId, receiptUrl } from "@/lib/server/reimbursements";
+import { earliestOpenMonth, ownCardId, receiptUrl } from "@/lib/server/reimbursements";
+import { requestMonth } from "@/lib/payroll/request-month";
 
 const isAdmin = (u: any) => Array.isArray(u?.roles) && u.roles.includes("admin");
 
-async function shape(rows: any[]) {
+async function shape(rows: any[], openMonth = "") {
   return Promise.all(rows.map(async (r: any) => ({
+    month: requestMonth({ status: r.status, payrollMonth: r.payroll_month, createdAt: r.created_at, decidedAt: r.decided_at }, openMonth),
     id: r.id, teacherId: String(r.teacher_id), name: r.official_teachers?.name || "", amount: Number(r.amount), purpose: r.purpose,
     purchaseDate: r.purchase_date, status: r.status, rejectReason: r.reject_reason || "", payrollMonth: r.payroll_month || "",
     createdAt: r.created_at, decidedAt: r.decided_at, receiptUrl: await receiptUrl(r.receipt_path),
   })));
 }
 
-/** Admin: pending ones of everyone (`?status=all`: every request, newest first; `?view=count`: just
- * the number waiting). Staff: their own, newest first. */
+/** Admin: pending ones of everyone (`?status=all`: every request, newest first; with `&month=`,
+ * decided ones only of that month; `?view=count`: just the number waiting). Staff: their own,
+ * newest first; with `?month=`, only the ones belonging to that payroll month. */
 export async function GET(req: NextRequest) {
   const { user, response } = await requireUser();
   if (response) return response;
@@ -33,13 +36,17 @@ export async function GET(req: NextRequest) {
     if (!all) query = query.eq("status", "pending");
     const { data, error } = await query.order("created_at", { ascending: !all }).limit(300);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true, items: await shape(data || []) });
+    const month = params?.get("month") || "";
+    const items = await shape(data || []);
+    return NextResponse.json({ ok: true, items: month ? items.filter((i) => i.status === "pending" || i.month === month) : items });
   }
   const teacherId = await ownCardId(user.id);
   if (!teacherId) return NextResponse.json({ ok: true, items: [] });
-  const { data, error } = await sb.from("official_reimbursements").select(select).eq("teacher_id", teacherId).order("created_at", { ascending: false }).limit(50);
+  const { data, error } = await sb.from("official_reimbursements").select(select).eq("teacher_id", teacherId).order("created_at", { ascending: false }).limit(200);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, items: await shape(data || []) });
+  const month = params?.get("month") || "";
+  const items = await shape(data || [], await earliestOpenMonth(teacherId));
+  return NextResponse.json({ ok: true, items: month ? items.filter((i) => i.month === month) : items });
 }
 
 /** Staff submit their own: amount, purpose, purchase date, receipt photo. */

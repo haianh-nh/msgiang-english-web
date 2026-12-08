@@ -13,12 +13,14 @@ import s from "./payroll.module.css";
 export type Reimbursement = {
   id: string; teacherId: string; name: string; amount: number; purpose: string; purchaseDate: string;
   status: "pending" | "approved" | "rejected"; rejectReason: string; payrollMonth: string; receiptUrl: string; createdAt: string;
+  /** Payroll month it belongs to (pending: where approval would put it). */
+  month?: string;
 };
 const STATUS: Record<Reimbursement["status"], string> = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối" };
 
 /** Ứng tiền mua đồ (staff side): submit and follow their own requests. Admin uses ReimbursementsButton. */
-export function ReimbursementPanel({ onChanged }: { admin?: boolean; month?: string; onChanged: (m: string) => void }) {
-  const q = useSWR<{ items: Reimbursement[] }>("/api/reimbursements", swrFetcher as any);
+export function ReimbursementPanel({ month, onChanged }: { admin?: boolean; month?: string; onChanged: (m: string) => void }) {
+  const q = useSWR<{ items: Reimbursement[] }>(month ? `/api/reimbursements?month=${month}` : "/api/reimbursements", swrFetcher as any);
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<Reimbursement | null>(null);
   const act = useAction();
@@ -29,7 +31,10 @@ export function ReimbursementPanel({ onChanged }: { admin?: boolean; month?: str
 
   return (
     <section className={s.card} aria-label="Ứng tiền mua đồ">
-      <h2>Ứng tiền mua đồ</h2>
+      <div>
+        <h2>Ứng tiền mua đồ</h2>
+        {month && <p className={s.sub}>Các khoản tính vào lương tháng {monthText(month)}</p>}
+      </div>
       {act.error && <p className={s.notice} role="alert">{act.error}</p>}
       {items.length ? (
         <ul className={s.reqs}>
@@ -39,7 +44,7 @@ export function ReimbursementPanel({ onChanged }: { admin?: boolean; month?: str
             </RequestItem>
           ))}
         </ul>
-      ) : <p className={s.empty}>Bạn tự bỏ tiền mua đồ cho trung tâm? Gửi số tiền kèm ảnh hóa đơn, Admin duyệt xong sẽ cộng vào lương.</p>}
+      ) : <p className={s.empty}>{month ? `Tháng ${monthText(month)} không có khoản ứng tiền nào.` : ""} Tự bỏ tiền mua đồ cho trung tâm? Gửi số tiền, ảnh hóa đơn nếu có; Admin duyệt xong sẽ cộng vào lương.</p>}
       <Button block type="button" onClick={() => setAdding(true)}>+ Gửi yêu cầu ứng tiền</Button>
       {viewing && <ReceiptDialog item={viewing} onClose={() => setViewing(null)} />}
       {removing && <DeleteRequestDialog item={removing} onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); changed("Đã xóa yêu cầu ứng tiền."); }} />}
@@ -64,6 +69,7 @@ function RequestItem({ r, admin, onView, children }: { r: Reimbursement; admin?:
         <small>
           {r.purchaseDate ? `Mua ngày ${dm(r.purchaseDate)}` : ""}
           {r.status === "approved" && r.payrollMonth ? `, vào lương tháng ${monthText(r.payrollMonth)}` : ""}
+          {r.status === "pending" && r.month && !admin ? `, duyệt xong sẽ vào lương tháng ${monthText(r.month)}` : ""}
           {r.status === "rejected" && r.rejectReason ? `. Lý do từ chối: ${r.rejectReason}` : ""}
         </small>
       </div>
@@ -79,7 +85,7 @@ function RequestItem({ r, admin, onView, children }: { r: Reimbursement; admin?:
 const TABS: Reimbursement["status"][] = ["pending", "approved", "rejected"];
 
 /** Admin: "Yêu cầu ứng tiền" with a red count of requests waiting; opens the list to approve or reject. */
-export function ReimbursementsButton({ onChanged }: { onChanged: (m: string) => void }) {
+export function ReimbursementsButton({ month, onChanged }: { month?: string; onChanged: (m: string) => void }) {
   const count = useSWR<{ pending: number }>("/api/reimbursements?view=count", swrFetcher as any, { refreshInterval: 60_000 });
   const [open, setOpen] = useState(false);
   const n = count.data?.pending || 0;
@@ -89,13 +95,13 @@ export function ReimbursementsButton({ onChanged }: { onChanged: (m: string) => 
         <Button size="sm" type="button" onClick={() => setOpen(true)} aria-label={`Yêu cầu ứng tiền${n ? `, ${n} chờ duyệt` : ""}`}>Yêu cầu ứng tiền</Button>
         {n > 0 && <span className={s.count} aria-hidden>{n > 99 ? "99+" : n}</span>}
       </span>
-      {open && <ReimbursementsDialog onClose={() => setOpen(false)} onChanged={(m) => { count.mutate(); onChanged(m); }} />}
+      {open && <ReimbursementsDialog month={month} onClose={() => setOpen(false)} onChanged={(m) => { count.mutate(); onChanged(m); }} />}
     </>
   );
 }
 
-function ReimbursementsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: (m: string) => void }) {
-  const q = useSWR<{ items: Reimbursement[] }>("/api/reimbursements?status=all", swrFetcher as any);
+function ReimbursementsDialog({ month, onClose, onChanged }: { month?: string; onClose: () => void; onChanged: (m: string) => void }) {
+  const q = useSWR<{ items: Reimbursement[] }>(`/api/reimbursements?status=all${month ? `&month=${month}` : ""}`, swrFetcher as any);
   const [tab, setTab] = useState<Reimbursement["status"]>("pending");
   const [viewing, setViewing] = useState<Reimbursement | null>(null);
   const [rejecting, setRejecting] = useState<Reimbursement | null>(null);
@@ -109,7 +115,7 @@ function ReimbursementsDialog({ onClose, onChanged }: { onClose: () => void; onC
   }, "Không duyệt được.");
   return (
     <>
-      <Dialog title="Yêu cầu ứng tiền mua đồ" subtitle="Khoản được duyệt cộng vào kỳ lương gần nhất chưa chốt" size="lg" onClose={onClose} busy={act.busy} error={act.error}
+      <Dialog title="Yêu cầu ứng tiền mua đồ" subtitle={month ? `Chờ duyệt: tất cả. Đã duyệt và từ chối: của tháng ${monthText(month)}.` : "Khoản được duyệt cộng vào kỳ lương gần nhất chưa chốt"} size="lg" onClose={onClose} busy={act.busy} error={act.error}
         footer={<Button variant="ghost" type="button" onClick={onClose}>Đóng</Button>}>
         <div className={s.tabs} role="group" aria-label="Lọc theo trạng thái">
           {TABS.map((t) => (

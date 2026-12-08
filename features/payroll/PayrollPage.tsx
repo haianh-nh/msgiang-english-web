@@ -40,7 +40,7 @@ export function PayrollPage({ initialMonth }: { initialMonth: string }) {
           <Button variant="ghost" size="sm" type="button" onClick={() => setMonth(shiftMonth(month, -1))} disabled={month <= FIRST_MONTH}>‹ Tháng trước</Button>
           <Button variant="ghost" size="sm" type="button" onClick={() => setMonth(now)} disabled={month === now}>Tháng này</Button>
           <Button variant="ghost" size="sm" type="button" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= now}>Tháng sau ›</Button>
-          {admin && <ReimbursementsButton onChanged={done} />}
+          {admin && <ReimbursementsButton month={month} onChanged={done} />}
         </div>
       </header>
       {flash && <p className={s.flash} role="status">{flash}</p>}
@@ -145,7 +145,7 @@ function MyPay({ row, month, onChanged }: { row: PayrollRow | null; month: strin
             <PaySteps row={row} />
           </section>
         )}
-        <ReimbursementPanel onChanged={onChanged} />
+        <ReimbursementPanel month={month} onChanged={onChanged} />
       </aside>
     </div>
   );

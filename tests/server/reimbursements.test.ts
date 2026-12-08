@@ -73,6 +73,21 @@ describe("reimbursements", () => {
     user = { id: "a", roles: ["admin"] };
     expect((await post({ amount: 1, purpose: "x", purchaseDate: "2026-12-05", receiptPath: "receipts/t1/1.jpg" })).status).toBe(400);
   });
+  it("staff see only the requests of the month they are viewing", async () => {
+    user = { id: "u1", roles: ["teacher"] };
+    const rows = [
+      { id: "a", teacher_id: "t1", status: "approved", payroll_month: "2026-11", created_at: "2026-12-01T01:00:00Z", amount: 1, purpose: "Nov" },
+      { id: "b", teacher_id: "t1", status: "approved", payroll_month: "2026-12", created_at: "2026-12-02T01:00:00Z", amount: 1, purpose: "Dec" },
+      { id: "c", teacher_id: "t1", status: "pending", payroll_month: null, created_at: "2026-12-03T01:00:00Z", amount: 1, purpose: "Wait" },
+    ];
+    answer = (c) => c.table === "official_teachers" ? { data: { id: "t1" } }
+      : c.table === "official_payrolls" ? { data: [] }
+      : c.table === "official_reimbursements" ? { data: rows } : { data: null };
+    const ids = async (m: string) => (await (await GET({ nextUrl: new URL(`http://x/api/reimbursements?month=${m}`) } as any)).json()).items.map((i: any) => i.id);
+    expect(await ids("2026-11")).toEqual(["a", "c"]);
+    expect(await ids("2026-12")).toEqual(["b"]);
+  });
+
   it("the receipt photo is optional", async () => {
     user = { id: "u1", roles: ["teacher"] };
     world([]);
