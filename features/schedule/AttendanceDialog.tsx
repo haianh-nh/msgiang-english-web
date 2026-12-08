@@ -96,6 +96,11 @@ export function AttendanceDialog({ session, roster, record, user, nowMs, capacit
           <button ref={closeRef} type="button" className={s.close} onClick={onClose} disabled={busy} aria-label="Đóng">×</button>
         </header>
 
+        <dl className={s.staff}>
+          <div><dt>Giáo viên</dt><dd>{session.teacher || "Chưa phân công"}{session.covered?.teacher ? ` (dạy thay cho ${session.covered.teacher})` : ""}</dd></div>
+          <div><dt>Trợ giảng (TA)</dt><dd>{session.ta || "Không có"}{session.covered?.ta ? ` (dạy thay cho ${session.covered.ta})` : ""}</dd></div>
+        </dl>
+
         {notice && <p className={s.notice}>{notice}</p>}
 
         <ul className={s.roster}>

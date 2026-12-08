@@ -125,3 +125,8 @@ button.card:hover { border-color: var(--line); box-shadow: var(--shadow); }
   .formGrid { grid-template-columns: 1fr; }
   .manageBody { padding-left: var(--space-4); padding-right: var(--space-4); }
 }
+/* Teacher and TA of the lesson, in the attendance popup */
+.staff { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 0; padding: 12px var(--space-5); background: #fdf8f9; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+.staff div { display: flex; gap: 8px; align-items: baseline; }
+.staff dt { color: var(--muted); font-weight: 600; }
+.staff dd { margin: 0; font-weight: 700; }

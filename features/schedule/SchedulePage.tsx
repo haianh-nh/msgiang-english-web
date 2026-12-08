@@ -96,8 +96,8 @@ export function SchedulePage({ today, nowMs: fixedNow }: { today: string; nowMs?
       <>
         <span className={s.cardTime}>{x.start}–{x.end}</span>
         <span className={s.cardClass}>{x.className}</span>
-        {x.teacher && <span className={s.cardMeta}>{x.teacher}{substitute ? " (dạy thay)" : ""}</span>}
-        {x.covered?.ta && <span className={s.cardMeta}>TA {x.ta} (dạy thay)</span>}
+        {x.teacher && <span className={s.cardMeta}>GV {x.teacher}{substitute ? " (dạy thay)" : ""}</span>}
+        {x.ta && <span className={s.cardMeta}>TA {x.ta}{x.covered?.ta ? " (dạy thay)" : ""}</span>}
         <span className={s.cardFoot}>
           {x.kind === "tutoring" && <span className={s.kind} data-kind="tutoring">Học kèm</span>}
           {x.kind === "class_makeup" && <span className={s.kind} data-kind="class_makeup">Dạy bù</span>}
