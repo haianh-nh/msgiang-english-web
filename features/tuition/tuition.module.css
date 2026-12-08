@@ -78,9 +78,9 @@
 .checkLine input { width: 18px; height: 18px; flex: none; margin-top: 1px; }
 .stat[data-tone="amber"] strong { color: var(--amber); }
 
-.messageWrap { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-3); align-items: start; }
-.qrBox { display: grid; gap: 10px; justify-items: center; text-align: center; border: 1px solid var(--line-soft); border-radius: 12px; padding: var(--space-3); background: #fff; }
+.messageWrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-3); align-items: stretch; }
+.messageWrap > .message { height: 100%; box-sizing: border-box; }
+.qrBox { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; border: 1px solid var(--line-soft); border-radius: 12px; padding: var(--space-3); background: #fff; }
 .qrImg { width: 100%; aspect-ratio: 720 / 1010; border-radius: 8px; background: #f2f4f7; }
-.qrBox .checkLine { text-align: left; justify-self: start; }
-.qrActions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 @media (max-width: 720px) { .messageWrap { grid-template-columns: 1fr; } .qrBox { max-width: 320px; justify-self: center; } }
+.footCheck { margin-right: auto; align-self: center; }

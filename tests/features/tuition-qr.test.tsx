@@ -36,7 +36,7 @@ describe("VietQR on the tuition message", () => {
     const u = userEvent.setup();
     open();
     await screen.findByRole("img", { name: /Mã QR chuyển khoản/ });
-    await u.click(screen.getByLabelText(/Gồm cả công nợ cũ/));
+    await u.click(screen.getByLabelText(/QR gồm cả công nợ cũ/));
     await vi.waitFor(() => expect((draw.mock.calls.at(-1) as any[])[0]).toMatchObject({ amount: 1500000 }));
   });
 
