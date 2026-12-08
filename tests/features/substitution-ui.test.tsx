@@ -32,27 +32,61 @@ describe("substitutions in the week", () => {
 describe("SubstituteDialog", () => {
   const session = { key: KEY, classId: "c1", className: "G3.1", teacher: "Cô Lan", teacherId: "t1", ta: "Thầy Nam", taId: "t2", date: "2026-12-08", day: "Tue", start: "17:00", end: "18:30", kind: "regular", cancelled: false, studentCount: 0 } as any;
   const staff = [{ id: "t1", name: "Cô Lan" }, { id: "t2", name: "Thầy Nam" }, { id: "t3", name: "Ms Dung" }, { id: "t4", name: "Lễ tân Hoa" }];
+  const record = () => {
+    const calls: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => { calls.push({ method: init?.method, body: JSON.parse(String(init?.body)) }); return new Response("{}"); }));
+    return calls;
+  };
+  const teacherRow = () => screen.getByLabelText("Thay giáo viên (Cô Lan)") as HTMLSelectElement;
+  const taRow = () => screen.getByLabelText("Thay TA (Thầy Nam)") as HTMLSelectElement;
 
-  it("posts the role and the person; the class's own people are not offered", async () => {
-    const posts: any[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => { posts.push(JSON.parse(String(init?.body))); return new Response("{}"); }));
+  it("one row per role; the class's own people are not offered; both can be replaced at once", async () => {
+    const calls = record();
     const onDone = vi.fn();
     render(<SubstituteDialog session={session} staff={staff} onClose={() => {}} onDone={onDone} />);
-    const person = screen.getByLabelText("Người dạy thay");
-    expect(Array.from((person as HTMLSelectElement).options).map((o) => o.text)).toEqual(["Chọn nhân viên…", "Lễ tân Hoa", "Ms Dung"]);
-    await userEvent.selectOptions(screen.getByLabelText("Dạy thay cho"), "ta");
-    await userEvent.selectOptions(screen.getByLabelText("Người dạy thay"), "t4");
+    expect(screen.getByRole("dialog", { name: /Dạy thay/ })).toBeTruthy();
+    expect(Array.from(teacherRow().options).map((o) => o.text)).toEqual(["Không thay (Cô Lan dạy)", "Lễ tân Hoa", "Ms Dung"]);
+    await userEvent.selectOptions(teacherRow(), "t3");
+    await userEvent.selectOptions(taRow(), "t4");
     await userEvent.click(screen.getByRole("button", { name: "Lưu dạy thay" }));
-    expect(posts[0]).toEqual({ sessionKey: KEY, role: "ta", substituteTeacherId: "t4", confirmTeacherConflicts: false });
-    expect(onDone).toHaveBeenCalled();
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(calls).toEqual([
+      { method: "POST", body: { sessionKey: KEY, role: "teacher", substituteTeacherId: "t3", confirmTeacherConflicts: false } },
+      { method: "POST", body: { sessionKey: KEY, role: "ta", substituteTeacherId: "t4", confirmTeacherConflicts: false } },
+    ]);
   });
 
-  it("can remove an existing substitution", async () => {
-    const bodies: any[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (_u: string, init?: RequestInit) => { bodies.push({ method: init?.method, body: JSON.parse(String(init?.body)) }); return new Response("{}"); }));
+  it("replacing only the TA sends only the TA", async () => {
+    const calls = record();
+    render(<SubstituteDialog session={session} staff={staff} onClose={() => {}} onDone={() => {}} />);
+    await userEvent.selectOptions(taRow(), "t4");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu dạy thay" }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({ role: "ta", substituteTeacherId: "t4" });
+  });
+
+  it("the same person cannot take both roles", async () => {
+    const calls = record();
+    render(<SubstituteDialog session={session} staff={staff} onClose={() => {}} onDone={() => {}} />);
+    await userEvent.selectOptions(teacherRow(), "t3");
+    await userEvent.selectOptions(taRow(), "t3");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu dạy thay" }));
+    expect(await screen.findByText(/Một người không dạy thay cả giáo viên lẫn TA/)).toBeTruthy();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a class without a TA has no TA choice", () => {
+    render(<SubstituteDialog session={{ ...session, ta: "", taId: null }} staff={staff} onClose={() => {}} onDone={() => {}} />);
+    expect((screen.getByLabelText("Thay TA (lớp không có TA)") as HTMLSelectElement).disabled).toBe(true);
+  });
+
+  it("shows the current substitute and removes it with 'Không thay'", async () => {
+    const calls = record();
     render(<SubstituteDialog session={{ ...session, teacher: "Ms Dung", teacherId: "t3", covered: { teacher: "Cô Lan" } }} staff={staff} onClose={() => {}} onDone={() => {}} />);
-    expect(screen.getByText(/Đang có người dạy thay: Ms Dung \(thay Cô Lan\)/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Bỏ dạy thay" }));
-    expect(bodies[0]).toEqual({ method: "DELETE", body: { sessionKey: KEY, role: "teacher" } });
+    expect(teacherRow().value).toBe("t3");
+    await userEvent.selectOptions(teacherRow(), "");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu dạy thay" }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ method: "DELETE", body: { sessionKey: KEY, role: "teacher" } });
   });
 });

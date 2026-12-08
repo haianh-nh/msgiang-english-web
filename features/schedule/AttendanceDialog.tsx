@@ -146,7 +146,7 @@ export function AttendanceDialog({ session, roster, record, user, nowMs, capacit
         <footer className={s.dialogFoot}>
           <span className={s.summary}>{roster.length} học sinh · {absent} vắng</span>
           {onSubstitute && (
-            <Button variant="ghost" type="button" onClick={onSubstitute} disabled={busy}>Giáo viên dạy thay</Button>
+            <Button variant="ghost" type="button" onClick={onSubstitute} disabled={busy}>Dạy thay</Button>
           )}
           {onCancelSession && !record?.saved && (
             <Button variant="ghost" type="button" onClick={onCancelSession} disabled={busy}>Cho nghỉ buổi này</Button>

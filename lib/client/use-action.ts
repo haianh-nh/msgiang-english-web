@@ -18,7 +18,10 @@ export function useAction() {
       await fn();
       return true;
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : fallback);
+      // Server messages, and our own form checks (plain `new Error("Nhập …")`), are shown as is;
+      // anything else (network failure, a bug) gets the fallback text.
+      const own = e instanceof Error && e.constructor === Error && !!e.message;
+      setError(e instanceof ApiError || own ? (e as Error).message : fallback);
       return false;
     } finally {
       ref.current = false;
