@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import { Dialog, Field, dangerClass, noticeClass } from "@/components/ui/Dialog";
@@ -203,9 +203,13 @@ function EvaluationDialog({ target, month, existing, onClose, onSaved }: { targe
 }
 
 function ImageDialog({ target, month, ev, onClose }: { target: Target; month: string; ev: Evaluation; onClose: () => void }) {
-  const [url] = useState(() => {
-    try { return drawEvaluationImage(ev, target.studentName, target.cls.name, monthLabel(month)); } catch { return ""; }
-  });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    drawEvaluationImage(ev, target.studentName, target.cls.name, monthLabel(month))
+      .then((u) => live && setUrl(u)).catch(() => live && setUrl(""));
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- drawn once when the popup opens
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; text: string } | null>(null);
   async function copy() {
     const r = await copyImage(url);
@@ -221,7 +225,8 @@ function ImageDialog({ target, month, ev, onClose }: { target: Target; month: st
         {url && <Button variant="ghost" type="button" onClick={copy}>Sao chép ảnh</Button>}
         {url && <a className={s.download} href={url} download={fileName}>Tải ảnh PNG</a>}
       </>}>
-      {url ? <img className={s.preview} src={url} alt={`Ảnh đánh giá ${target.studentName}`} /> : <p className={dangerClass}>Trình duyệt không tạo được ảnh.</p>}
+      {url === null ? <p>Đang tạo ảnh…</p>
+        : url ? <img className={s.preview} src={url} alt={`Ảnh đánh giá ${target.studentName}`} /> : <p className={dangerClass}>Trình duyệt không tạo được ảnh.</p>}
       {copyMsg && <p className={copyMsg.ok ? s.copied : dangerClass} role="status">{copyMsg.text}</p>}
       <p className={s.hint}>Sao chép rồi dán thẳng vào Zalo, hoặc tải ảnh về rồi gửi phụ huynh. Ảnh dọc cho dễ xem trên điện thoại; nhận xét dài sẽ tự thu nhỏ chữ, mục nào để trống thì không hiện.</p>
     </Dialog>

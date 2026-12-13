@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
-const draw = vi.hoisted(() => vi.fn(() => "data:image/png;base64,x"));
+const draw = vi.hoisted(() => vi.fn(async () => "data:image/png;base64,x"));
 vi.mock("@/features/evaluation/image", () => ({ drawEvaluationImage: draw, copyImage: vi.fn() }));
 import { EvaluationPage } from "@/features/evaluation/EvaluationPage";
 

@@ -95,10 +95,10 @@ type CanvasLike = { width: number; height: number; getContext(type: "2d"): Ctx |
 // Layout (logical px)
 const M = 64;
 const CARD_X = M, CARD_W = W - 2 * M, PAD = 40;
-const HEAD_Y = 0, STUDENT_Y = 196, STUDENT_H = 196;
+const HEAD_Y = 0, STUDENT_Y = 216, STUDENT_H = 196;
 const SKILLS_Y = STUDENT_Y + STUDENT_H + 28, ROW_H = 60, SKILLS_H = 104 + SKILLS.length * ROW_H + 18;
 const COMMENTS_Y = SKILLS_Y + SKILLS_H + 28, COMMENTS_HEAD = 100, COMMENTS_BOTTOM = 44;
-const FOOTER_H = 120;
+const FOOTER_H = 150;
 const TEXT_W = CARD_W - 2 * PAD - 22;
 
 export function commentBlocks(e: Evaluation): CommentBlock[] {
@@ -134,7 +134,11 @@ function text(ctx: Ctx, s: string, x: number, y: number, px: number, color: stri
   if ("letterSpacing" in c) c.letterSpacing = "0px";
 }
 
-export function renderEvaluation(canvas: CanvasLike, e: Evaluation, studentName: string, className: string, monthText: string) {
+type Logo = CanvasImageSource & { width: number; height: number };
+export const LOGO_SRC = "/brand/logo-msgiang.webp";
+export const CENTER_PHONE = "0962533505";
+
+export function renderEvaluation(canvas: CanvasLike, e: Evaluation, studentName: string, className: string, monthText: string, logo?: Logo | null) {
   const ctx0 = canvas.getContext("2d");
   if (!ctx0) return false;
   const measure: Measure = (s, px, weight = 400) => { ctx0.font = font(px, weight); return ctx0.measureText(s).width; };
@@ -150,12 +154,17 @@ export function renderEvaluation(canvas: CanvasLike, e: Evaluation, studentName:
   ctx.fillStyle = COLORS.accent; ctx.fillRect(0, 0, W, 8);
 
   // header
-  text(ctx, "Ms.Giang English", M, HEAD_Y + 100, 42, COLORS.accent, 800);
-  text(ctx, "BÁO CÁO HỌC TẬP", M + 2, HEAD_Y + 138, 17, COLORS.muted, 600, "left", 3);
+  if (logo && logo.width > 0) {
+    const lh = 92, lw = Math.round((lh * logo.width) / logo.height);
+    ctx.drawImage(logo, M - 4, HEAD_Y + 30, lw, lh);
+  } else {
+    text(ctx, "Ms.Giang English", M, HEAD_Y + 100, 42, COLORS.accent, 800);
+  }
+  text(ctx, "BÁO CÁO HỌC TẬP", M + 2, HEAD_Y + 164, 24, COLORS.muted, 700, "left", 3);
   text(ctx, monthText, W - M, HEAD_Y + 100, 28, COLORS.ink, 700, "right");
-  text(ctx, "Đánh giá định kỳ", W - M, HEAD_Y + 138, 17, COLORS.muted, 500, "right");
-  ctx.fillStyle = COLORS.gold; ctx.fillRect(M, HEAD_Y + 164, 56, 3);
-  ctx.fillStyle = COLORS.line; ctx.fillRect(M + 64, HEAD_Y + 165, CARD_W - 64, 1);
+  text(ctx, "Đánh giá định kỳ", W - M, HEAD_Y + 164, 18, COLORS.muted, 500, "right");
+  ctx.fillStyle = COLORS.gold; ctx.fillRect(M, HEAD_Y + 184, 56, 3);
+  ctx.fillStyle = COLORS.line; ctx.fillRect(M + 64, HEAD_Y + 185, CARD_W - 64, 1);
 
   // student + average
   const avg = average(e.scores);
@@ -209,14 +218,28 @@ export function renderEvaluation(canvas: CanvasLike, e: Evaluation, studentName:
   });
 
   // footer
-  text(ctx, "Ms.Giang English Center", W / 2, H - 62, 19, COLORS.ink, 700, "center");
+  text(ctx, "Ms.Giang English Center", W / 2, H - 92, 19, COLORS.ink, 700, "center");
+  text(ctx, `Điện thoại: ${CENTER_PHONE}`, W / 2, H - 63, 18, COLORS.ink, 500, "center");
   text(ctx, "Cảm ơn quý phụ huynh đã đồng hành cùng con.", W / 2, H - 34, 17, COLORS.muted, 400, "center");
   return true;
 }
 
-export function drawEvaluationImage(e: Evaluation, studentName: string, className: string, monthText: string): string {
+let logoPromise: Promise<HTMLImageElement | null> | null = null;
+/** The center logo, loaded once; null if it can't load (the name is written instead). */
+function loadLogo() {
+  logoPromise ??= new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => { logoPromise = null; resolve(null); };
+    img.src = LOGO_SRC;
+  });
+  return logoPromise;
+}
+
+export async function drawEvaluationImage(e: Evaluation, studentName: string, className: string, monthText: string): Promise<string> {
+  const logo = await loadLogo();
   const c = document.createElement("canvas");
-  return renderEvaluation(c, e, studentName, className, monthText) ? c.toDataURL("image/png") : "";
+  return renderEvaluation(c, e, studentName, className, monthText, logo) ? c.toDataURL("image/png") : "";
 }
 
 export { copyImage } from "@/lib/client/copy-image";

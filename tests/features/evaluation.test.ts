@@ -91,3 +91,42 @@ describe("copyImage", async () => {
     expect(await copyImage(png)).toBe("failed");
   });
 });
+
+describe("evaluation picture header and footer", () => {
+  const fakeCanvas = () => {
+    const texts: { s: string; font: string }[] = [], images: unknown[] = [];
+    const ctx: any = new Proxy({ font: "", fillStyle: "", letterSpacing: "0px" } as any, {
+      get(t, k) {
+        if (k === "fillText") return (s: string) => texts.push({ s, font: t.font });
+        if (k === "drawImage") return (img: unknown) => images.push(img);
+        if (k === "measureText") return (s: string) => ({ width: s.length * 10 });
+        if (k === "createLinearGradient") return () => ({ addColorStop() {} });
+        if (k in t) return t[k];
+        return () => {};
+      },
+      set(t, k, v) { t[k] = v; return true; },
+    });
+    return { canvas: { width: 0, height: 0, getContext: () => ctx }, texts, images };
+  };
+  const ev: any = { scores: {}, overview: "Tốt" };
+
+  it("uses the logo instead of the written name, a larger report label, and the phone in the footer", async () => {
+    const { renderEvaluation } = await import("@/features/evaluation/image");
+    const { canvas, texts, images } = fakeCanvas();
+    const logo = { width: 640, height: 306 };
+    renderEvaluation(canvas as any, ev, "An", "GK", "Tháng 12/2026", logo as any);
+    expect(images).toEqual([logo]);
+    expect(texts.map((t) => t.s)).not.toContain("Ms.Giang English");
+    expect(texts.find((t) => t.s === "BÁO CÁO HỌC TẬP")!.font).toMatch(/ 2[2-9]px /);
+    const foot = texts.map((t) => t.s).slice(-3);
+    expect(foot).toEqual(["Ms.Giang English Center", "Điện thoại: 0962533505", "Cảm ơn quý phụ huynh đã đồng hành cùng con."]);
+  });
+
+  it("falls back to the written name when the logo could not load", async () => {
+    const { renderEvaluation } = await import("@/features/evaluation/image");
+    const { canvas, texts, images } = fakeCanvas();
+    renderEvaluation(canvas as any, ev, "An", "GK", "Tháng 12/2026");
+    expect(images).toEqual([]);
+    expect(texts.map((t) => t.s)).toContain("Ms.Giang English");
+  });
+});
