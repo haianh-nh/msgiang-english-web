@@ -95,7 +95,7 @@ type CanvasLike = { width: number; height: number; getContext(type: "2d"): Ctx |
 // Layout (logical px)
 const M = 64;
 const CARD_X = M, CARD_W = W - 2 * M, PAD = 40;
-const HEAD_Y = 0, STUDENT_Y = 216, STUDENT_H = 196;
+const HEAD_Y = 0, STUDENT_Y = 230, STUDENT_H = 196;
 const SKILLS_Y = STUDENT_Y + STUDENT_H + 28, ROW_H = 60, SKILLS_H = 104 + SKILLS.length * ROW_H + 18;
 const COMMENTS_Y = SKILLS_Y + SKILLS_H + 28, COMMENTS_HEAD = 100, COMMENTS_BOTTOM = 44;
 const FOOTER_H = 150;
@@ -155,16 +155,16 @@ export function renderEvaluation(canvas: CanvasLike, e: Evaluation, studentName:
 
   // header
   if (logo && logo.width > 0) {
-    const lh = 92, lw = Math.round((lh * logo.width) / logo.height);
-    ctx.drawImage(logo, M - 4, HEAD_Y + 30, lw, lh);
+    const lh = 114, lw = Math.round((lh * logo.width) / logo.height);
+    ctx.drawImage(logo, M - 4, HEAD_Y + 24, lw, lh);
   } else {
     text(ctx, "Ms.Giang English", M, HEAD_Y + 100, 42, COLORS.accent, 800);
   }
-  text(ctx, "BÁO CÁO HỌC TẬP", M + 2, HEAD_Y + 164, 24, COLORS.muted, 700, "left", 3);
-  text(ctx, monthText, W - M, HEAD_Y + 100, 28, COLORS.ink, 700, "right");
-  text(ctx, "Đánh giá định kỳ", W - M, HEAD_Y + 164, 18, COLORS.muted, 500, "right");
-  ctx.fillStyle = COLORS.gold; ctx.fillRect(M, HEAD_Y + 184, 56, 3);
-  ctx.fillStyle = COLORS.line; ctx.fillRect(M + 64, HEAD_Y + 185, CARD_W - 64, 1);
+  text(ctx, "BÁO CÁO HỌC TẬP", M + 2, HEAD_Y + 180, 24, COLORS.muted, 700, "left", 3);
+  text(ctx, monthText, W - M, HEAD_Y + 92, 28, COLORS.ink, 700, "right");
+  text(ctx, "Đánh giá định kỳ", W - M, HEAD_Y + 180, 18, COLORS.muted, 500, "right");
+  ctx.fillStyle = COLORS.gold; ctx.fillRect(M, HEAD_Y + 200, 56, 3);
+  ctx.fillStyle = COLORS.line; ctx.fillRect(M + 64, HEAD_Y + 201, CARD_W - 64, 1);
 
   // student + average
   const avg = average(e.scores);
